@@ -41,20 +41,15 @@ After that, ChatterOps keeps itself up to date (below): nobody needs to come bac
 
 **Putting out a new version** (the owner):
 
-1. Change `"version"` in `package.json` (for example from `1.0.0` to `1.0.1`) and commit it.
-2. Tag that commit with the same version and a `v` in front, and push the tag:
+1. Change `"version"` in `package.json` (for example from `1.0.1` to `1.0.2`), commit it and push it to the repository's default branch.
+2. GitHub Actions sees a version that has no release yet: it builds the Windows installer and both Mac disk images,
+   checks each one, and makes the GitHub release `v1.0.2` (the **Actions** tab shows how it's going; usually under 20
+   minutes). Once the release is there, every computer finds it at its next check: within 6 hours, or 30 seconds after
+   ChatterOps next starts.
 
-   ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
-   ```
-
-3. GitHub Actions builds the Windows installer and both Mac disk images, checks each one, and makes the GitHub release
-   (the **Actions** tab shows how it's going; usually under 20 minutes). Once the release is there, every computer finds
-   it at its next check: within 6 hours, or 30 seconds after ChatterOps next starts.
-
-A tag that doesn't match `package.json`'s version stops the build (and says so) instead of making a release nobody would
-get. Only full releases count: a draft or a pre-release is never offered.
+Pushing a tag `v<version>` does the same (a tag that doesn't match `package.json`'s version stops the build and says
+so). A push that doesn't change the version to a new one builds nothing here. Only full releases count: a draft or a
+pre-release is never offered.
 
 A copy installed from a build made before updates were added doesn't look for new versions: install the newest version
 by hand once on those computers; from then on every version arrives by itself.
