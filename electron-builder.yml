@@ -1,0 +1,73 @@
+# Packaging (electron-builder): npm run dist:win (on Windows), npm run dist:mac (on a Mac), npm run dist:dir (an unpacked
+# copy for this computer, for checking: npm run self-test then checks it). GitHub Actions builds the installers and the
+# releases (.github/workflows/build.yml) and checks every push on Windows, macOS and Linux (.github/workflows/checks.yml).
+appId: com.chatterops.app
+productName: ChatterOps
+copyright: Copyright © 2026 ChatterOps
+
+directories:
+  output: release
+  buildResources: build
+
+# Everything the program needs is bundled into dist/ (scripts/build.mjs): no node_modules in the package.
+files:
+  - dist/**/*
+  - package.json
+asar: true
+# Nothing native ships (all dependencies are for building), so there's nothing to rebuild for Electron.
+npmRebuild: false
+# Where new versions come from: the GitHub releases .github/workflows/build.yml makes for each version tag (v1.0.1…).
+# From this, electron-builder writes resources/app-update.yml into the program (Windows' updater reads it) and, next to
+# the Windows installer, latest.yml and the installer's .blockmap (what the updater downloads and compares). The npm
+# scripts pass --publish never: nothing is uploaded from here; GitHub Actions attaches the files to the release.
+publish:
+  provider: github
+  owner: PARROTSki
+  repo: ChatterOps
+  releaseType: release
+
+# macOS: signed ad hoc after packing (no Apple Developer ID), so Apple Silicon Macs run it and Gatekeeper offers
+# "Open Anyway" in System Settings → Privacy & Security.
+afterPack: scripts/after-pack.cjs
+
+win:
+  icon: build/icon.png
+  executableName: ChatterOps
+  target:
+    - target: nsis
+      arch: [x64]
+
+nsis:
+  # A one-click install for the person installing it only (no administrator needed), opened when it's done.
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: ChatterOps
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  artifactName: ChatterOps-Setup-${version}.${ext}
+
+mac:
+  icon: build/icon-mac.png
+  category: public.app-category.business
+  # No Developer ID: electron-builder doesn't sign; after-pack.cjs signs ad hoc.
+  identity: null
+  hardenedRuntime: false
+  gatekeeperAssess: false
+  # Apple Silicon and Intel Macs each get their own disk image.
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  artifactName: ChatterOps-${version}-mac-${arch}.${ext}
+
+dmg:
+  artifactName: ChatterOps-${version}-mac-${arch}.${ext}
+  title: ChatterOps
+
+# Linux is only for tests: an unpacked folder.
+linux:
+  icon: build/icon.png
+  category: Office
+  target:
+    - target: dir

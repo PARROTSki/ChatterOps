@@ -1,0 +1,51 @@
+{
+  "name": "chatterops",
+  "productName": "ChatterOps",
+  "version": "1.0.1",
+  "description": "ChatterOps: clock-ins, breaks, screenshots and activity monitoring for chatters, with admins notified of violations.",
+  "private": true,
+  "license": "UNLICENSED",
+  "author": "ChatterOps",
+  "main": "dist/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
+    "test": "tsx --test \"test/unit/*.test.ts\"",
+    "test:e2e": "npm run build && node test/e2e/main-smoke.mjs",
+    "icons": "node scripts/make-icons.mjs",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never",
+    "dist:mac": "npm run build && electron-builder --mac --publish never",
+    "dist:dir": "npm run build && electron-builder --dir --publish never",
+    "self-test": "node scripts/self-test.mjs",
+    "check-names": "node scripts/check-names.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^1.8.0",
+    "@fontsource-variable/inter": "^5.3.1",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "clsx": "^2.1.1",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
+    "esbuild": "^0.28.2",
+    "lucide-react": "^1.89.0",
+    "playwright": "1.63.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "zustand": "^5.1.0"
+  }
+}

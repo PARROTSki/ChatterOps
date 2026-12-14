@@ -1,0 +1,132 @@
+# Builds the installers on GitHub's Windows and Mac machines: on every version tag (v1.0.1…) and by hand (Actions →
+# Build installers → Run workflow). Each run keeps the installers as downloadable artifacts; a tag also makes a GitHub
+# release with them, which is how a new version reaches everyone (README, "Updates"): Windows' updater reads latest.yml
+# and downloads the installer (with its .blockmap, only what changed), and Macs are offered the disk image for their
+# chip. Every packaged program checks itself first (`ChatterOps --self-test`, scripts/self-test.mjs).
+name: Build installers
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # Playwright is a devDependency (the end-to-end test, not run here): never any browsers for it.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+jobs:
+  version:
+    name: The tag matches the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is v + package.json's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::The tag is ${GITHUB_REF_NAME} but package.json's version is ${version}. Set the version in package.json, commit it, and tag that commit v<version> (README, Updates)."
+            exit 1
+          fi
+          echo "Building ChatterOps ${version}."
+
+  windows:
+    name: Windows installer
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run dist:win
+      - name: No banned names in the repository or the program
+        run: node scripts/check-names.mjs
+      # The installer's own copy of the program (release/win-unpacked), with the app-update.yml that tells it where new
+      # versions come from.
+      - name: Self-test of the packaged program
+        run: node scripts/self-test.mjs --out self-test-windows.json --expect-update-config
+      - name: Windows' updater files (latest.yml and the .blockmap)
+        run: node scripts/check-update-files.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatterOps-Windows
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+            release/latest.yml
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-windows-installer
+          path: self-test-windows.json
+          if-no-files-found: warn
+
+  mac:
+    name: Mac disk images
+    needs: version
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Also runs the macOS foreground helper for real.
+      - run: npm test
+      - run: npm run dist:mac
+        env:
+          # No Apple Developer ID: never look for one (the app is signed ad hoc by scripts/after-pack.cjs).
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: No banned names in the repository or the program
+        run: node scripts/check-names.mjs
+      # The Apple Silicon copy (this machine's own chip).
+      - name: Self-test of the packaged program
+        run: node scripts/self-test.mjs --out self-test-mac.json
+      # The Intel copy, through Rosetta when the machine has it: only said, never stops the release.
+      - name: Self-test of the Intel copy (through Rosetta)
+        continue-on-error: true
+        run: node scripts/self-test.mjs --app release/mac/ChatterOps.app --out self-test-mac-x64.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChatterOps-Mac
+          path: release/*.dmg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-mac-installer
+          path: self-test-mac*.json
+          if-no-files-found: warn
+
+  release:
+    name: GitHub release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, mac]
+    runs-on: ubuntu-latest
+    steps:
+      # Only the installers (and Windows' latest.yml and .blockmap), not the self-tests' answers.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ChatterOps-*
+          path: installers
+          merge-multiple: true
+      # A full release (not a draft or a pre-release): it becomes GitHub's "latest", which both updaters look at.
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: installers/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false

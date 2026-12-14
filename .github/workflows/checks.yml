@@ -1,0 +1,121 @@
+# Checks every push (any branch) and every pull request on GitHub's Windows, macOS and Linux machines: the type check,
+# the unit tests and the build, then electron-builder's unpacked program for that system and its self-test
+# (`ChatterOps --self-test`, run by scripts/self-test.mjs: the window's page, window.chatterops, the foreground helper,
+# the displays, a screenshot, the updater; the answer is kept as an artifact). Linux also runs the main process end to
+# end (test/e2e/main-smoke.mjs). The installers themselves are built by build.yml.
+name: Checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  # Playwright (a devDependency, for the end-to-end test) drives Electron itself: it never needs browsers of its own.
+  # 1.63 downloads none when installed anyway; this keeps it so should a later version start to.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+concurrency:
+  # A newer push to the same branch replaces a run still going.
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Also runs the Windows foreground helper (PowerShell 5.1) for real.
+      - run: npm test
+      - run: npm run build
+      - name: Package (unpacked, release/win-unpacked)
+        run: npx electron-builder --win --x64 --dir --publish never
+      - name: No banned names in the repository or the program
+        run: node scripts/check-names.mjs
+      - name: Self-test of the packaged program
+        run: node scripts/self-test.mjs --out self-test-windows.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-windows
+          path: self-test-windows.json
+          if-no-files-found: warn
+
+  mac:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # Also runs the macOS foreground helper (osascript) for real.
+      - run: npm test
+      - run: npm run build
+      - name: Package (unpacked, release/mac-arm64)
+        run: npx electron-builder --mac --dir --publish never
+        env:
+          # No Apple Developer ID: never look for one (the app is signed ad hoc by scripts/after-pack.cjs).
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: No banned names in the repository or the program
+        run: node scripts/check-names.mjs
+      - name: Self-test of the packaged program
+        run: node scripts/self-test.mjs --out self-test-mac.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-mac
+          path: self-test-mac.json
+          if-no-files-found: warn
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: A virtual screen, and Chromium's sandbox allowed
+        run: |
+          # Ubuntu 24.04 keeps programs from making the user namespaces Chromium's sandbox runs in.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+          if ! command -v xvfb-run > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y xvfb
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Package (unpacked, release/linux-unpacked)
+        run: npx electron-builder --linux --dir --publish never
+      - name: No banned names in the repository or the program
+        run: node scripts/check-names.mjs
+      - name: Self-test of the packaged program
+        run: node scripts/self-test.mjs --out self-test-linux.json
+      - name: Main process end to end
+        run: node test/e2e/main-smoke.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: self-test-linux
+          path: self-test-linux.json
+          if-no-files-found: warn
