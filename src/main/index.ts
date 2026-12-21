@@ -27,6 +27,7 @@ import {
 } from 'electron';
 import type { ChatterState, Me } from '../shared/api';
 import { IPC, type ApiResult, type BridgeEvents, type MonitorState, type NavigateEvent, type Prefs, type SessionInfo, type UpdateState } from '../shared/bridge';
+import { shotsOn } from '../shared/settings';
 import { AlertsWatcher } from './alerts';
 import { ConfigStore, type WindowKind } from './config';
 import { isDevelopmentCopy, readEnv } from './env';
@@ -449,7 +450,9 @@ async function clockOutFromTray(): Promise<void> {
   const { response } = await message({
     type: 'question',
     message: 'Clock out now?',
-    detail: 'ChatterOps stops checking your activity and taking screenshots until you clock in again.',
+    detail: shotsOn(session.currentSettings)
+      ? 'ChatterOps stops checking your activity and taking screenshots until you clock in again.'
+      : 'ChatterOps stops checking your activity until you clock in again.',
     buttons: ['Clock out', 'Cancel'],
     defaultId: 0,
     cancelId: 1,

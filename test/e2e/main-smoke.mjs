@@ -1,7 +1,7 @@
 // The main process end to end, without the real website: a small stand-in for its API (in memory, only the routes the
 // main process uses) and the built program started by Playwright, driven through window.chatterops (never the page's
 // buttons, so it doesn't depend on how the window looks). Covers signing in, clocking in, samples and screenshots,
-// the screen-change number, "take a screenshot now", a restart mid-shift, a shift taken over on another computer, a
+// the screen-change number, "take a screenshot now", screenshots switched off and on again, a restart mid-shift, a shift taken over on another computer, a
 // break that ends by itself, clocking out, an admin's alerts, screenshots through co-img://, the window's limits, and
 // program updates the Mac way against a stand-in for GitHub's API (CHATTEROPS_UPDATE_FEED; Windows' own way,
 // electron-updater, only runs in a packaged program: the CI's self-test loads it there).
@@ -109,7 +109,7 @@ class Website {
       const open = shift.breaks.find((b) => !b.end) ?? null;
       const thisDevice = shift.device === device;
       let captureNow = false;
-      if (thisDevice && this.captureAsked) {
+      if (thisDevice && this.captureAsked && SETTINGS.screenshots !== false) {
         this.captureAsked = false;
         this.captureToldAt = now;
         captureNow = true;
@@ -268,6 +268,10 @@ class Website {
         return [200, { state: this.state(user, device, now), stored }];
       }
       if (method === 'PUT' && route === '/my/shots') {
+        if (SETTINGS.screenshots === false) {
+          this.refusedShots = (this.refusedShots ?? 0) + 1;
+          return fail(409, 'Screenshots are switched off (Settings → Screenshots).', 'shots_off');
+        }
         const q = Object.fromEntries(url.searchParams);
         const target = this.shifts.find((s) => s.id === Number(q.shiftId) && s.userId === user.id);
         if (!target) return fail(404, 'That shift isn’t one of yours.', 'not_found');
@@ -623,6 +627,32 @@ try {
     assert.ok(asked.received - website.captureToldAt < 3_000, 'within a few seconds of the ask');
     assert.ok(asked.received - lastAt < 5_500, 'before the regular one was due');
     assert.ok(capturesOf(website, shiftId).length > before);
+  });
+
+  await step('screenshots switched off: none taken or asked for, and the words say so; on again: they start again', async () => {
+    // Like a server from before the switch so far (no `screenshots`: on). Now the Head Admin switches them off.
+    SETTINGS.screenshots = false;
+    const off = await waitFor('the program hears they’re off', () =>
+      a.call(() => window.chatterops.monitor.state()).then((m) => (m.chatter?.settings?.screenshots === false ? m : null)),
+    );
+    assert.equal(off.active, true, 'activity is still checked');
+    assert.equal(off.nextShotAt, null, 'no screenshot due');
+    const heardAt = Date.now();
+    website.captureAsked = true;
+    await waitFor('the window drops “Last screenshot”', () => a.page.textContent('body').then((t) => !t.includes('Last screenshot')));
+    await sleep(8_000); // past the 6-second interval
+    const samplesSince = sampleCount(website, (s) => s.shiftId === shiftId && s.received > heardAt);
+    assert.ok(samplesSince >= 4, `samples still sent: ${samplesSince}`);
+    assert.equal(website.shots.filter((s) => s.shiftId === shiftId && s.received > heardAt + 1_000).length, 0, 'none taken');
+    assert.equal(website.refusedShots ?? 0, 0, 'none even tried');
+    assert.equal(website.captureAsked, true, '“take a screenshot now” isn’t passed on while they’re off');
+    assert.equal((await a.call(() => window.chatterops.monitor.state())).queued.shots, 0);
+    // Switched on again: the next one is due at once (the last one was over 6 seconds ago).
+    website.captureAsked = false;
+    SETTINGS.screenshots = true;
+    const onAt = Date.now();
+    await waitFor('a screenshot again', () => website.shots.find((s) => s.shiftId === shiftId && s.received > onAt), 12_000);
+    await waitFor('“Last screenshot” back', () => a.page.textContent('body').then((t) => t.includes('Last screenshot')));
   });
 
   await step('a restart mid-shift: still signed in, monitoring resumes by itself', async () => {

@@ -3,9 +3,10 @@
 A desktop program for Windows and Mac that keeps an OFM chatting team on track.
 
 - **Chatters** clock in and out and take 15-minute breaks.
-- While a chatter is clocked in, ChatterOps checks that they're **actually chatting** and takes a **screenshot of their
-  screen every 5 minutes**.
-- **Admins** see everyone's screens live, their breaks and their violations, and are notified:
+- While a chatter is clocked in, ChatterOps checks that they're **actually chatting**. **Screenshots** of their screens
+  (every 5 minutes) are **off** until the Head Admin switches them on in Settings.
+- **Admins** see live who's chatting (and their screens, when screenshots are on), their breaks and their violations,
+  and are notified:
   - when a chatter hasn't been chatting for **30 minutes** (a violation), and
   - when a chatting team has had **nobody clocked in for 15 minutes**.
 - The **Head Admin** can do everything an admin can, and also makes admin accounts and changes the settings.
@@ -69,7 +70,7 @@ already). The admins can mark any app or site as chatting or not on the **Apps &
 used shows up with the time spent on it.
 
 Not chatting for 30 minutes in a row (breaks don't count) is a violation: the admins are notified, and the violation shows
-what the chatter was doing instead, with the screenshots from that time.
+what the chatter was doing instead (with the screenshots from that time, when screenshots are on).
 
 ## For developers
 

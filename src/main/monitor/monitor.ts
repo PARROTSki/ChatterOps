@@ -4,14 +4,16 @@
   - every sampleEverySeconds (15 s) a sample: idle time, locked or not, the app and window title in front, and how
     much that window changed; sent every sendEverySeconds (30 s) to POST /my/activity, kept in memory while the
     website can't be reached;
-  - a screenshot of each display right after clock-in and after a break, then every shotEveryMinutes, and when an
-    admin asks (captureNow); queued on disk and uploaded one at a time.
+  - while the Head Admin has screenshots switched on (settings.screenshots, off until switched on): a screenshot of each
+    display right after clock-in and after a break, then every shotEveryMinutes, and when an admin asks (captureNow);
+    queued on disk and uploaded one at a time. Switched off, none is taken and the ones waiting on disk are deleted.
   Chatting itself is decided on the website from those samples, whatever chat software is used.
 */
 import { randomBytes } from 'node:crypto';
 import { powerMonitor } from 'electron';
 import type { ActivityAnswer, ActivitySample, ChatterShift, ChatterState, ClosedBy, PublicSettings } from '../../shared/api';
 import type { ApiResult, MonitorState } from '../../shared/bridge';
+import { shotsOn } from '../../shared/settings';
 import { clock } from '../../shared/time';
 import type { ApiClient } from '../api';
 import type { ConfigStore } from '../config';
@@ -301,6 +303,7 @@ export class Monitor {
     if (state.settings) {
       this.d.onSettings(state.settings);
       this.rearm();
+      this.followShotsSwitch();
     }
     const shift = state.shift;
     if (shift && shift.thisDevice) {
@@ -356,7 +359,7 @@ export class Monitor {
     // A screenshot right away after clock-in and after a break; after a restart, when the next one is due.
     const now = Date.now();
     const due = afterBreak || this.lastShotAt === null ? now : Math.max(now, this.lastShotAt + this.shotMs());
-    this.scheduleShot(due);
+    if (this.shotsOn()) this.scheduleShot(due);
     this.d.log.info(`Monitoring shift ${shiftId}${afterBreak ? ' (after a break)' : ''}.`);
   }
 
@@ -423,6 +426,11 @@ export class Monitor {
     return this.d.env.sendMs ?? secondsToMs(this.settings()?.sendEverySeconds, DEFAULT_SEND_MS);
   }
 
+  /** Screenshots are taken now (the Head Admin's switch). */
+  private shotsOn(): boolean {
+    return shotsOn(this.settings());
+  }
+
   private shotMs(): number {
     const minutes = this.settings()?.shotEveryMinutes;
     return this.d.env.shotMs ?? (typeof minutes === 'number' && minutes > 0 ? Math.round(minutes * 60_000) : DEFAULT_SHOT_MS);
@@ -462,7 +470,7 @@ export class Monitor {
   private resumeTimers(): void {
     if (!this.active) return;
     this.startSampling();
-    this.scheduleShot(Math.max(Date.now(), this.nextShotAt ?? Date.now()));
+    if (this.shotsOn()) this.scheduleShot(Math.max(Date.now(), this.nextShotAt ?? Date.now()));
   }
 
   // ---- Samples --------------------------------------------------------------------------------------------------
@@ -587,7 +595,36 @@ export class Monitor {
     this.nextShotAt = null;
   }
 
+  /**
+   * The Head Admin switched screenshots off or on (with any state): switched off, none is taken and the ones waiting on
+   * this computer are deleted (the server wouldn't take them); switched on during a shift, the next one is due as usual.
+   */
+  private followShotsSwitch(): void {
+    if (!this.shotsOn()) {
+      this.stopShots();
+      this.shotWhenUnlocked = false;
+      this.captureProblem = null;
+      this.dropQueuedShots();
+      return;
+    }
+    if (this.active && this.shiftId !== null && !this.timers.shot && !this.shooting && !this.asleep) {
+      const now = Date.now();
+      this.scheduleShot(this.lastShotAt === null ? now : Math.max(now, this.lastShotAt + this.shotMs()));
+    }
+  }
+
+  /** Screenshots waiting for this server, deleted (screenshots are off there). */
+  private dropQueuedShots(): void {
+    const server = this.owner?.server;
+    if (!server) return;
+    const waiting = this.shots.all().filter((item) => item.server === server);
+    if (!waiting.length) return;
+    for (const item of waiting) this.shots.remove(item);
+    this.d.log.info(`Screenshots are off: ${waiting.length} waiting on this computer deleted.`);
+  }
+
   private captureNow(): void {
+    if (!this.shotsOn()) return;
     if (!this.active || Date.now() - this.lastAskedShotAt < CAPTURE_NOW_GAP_MS) return;
     this.lastAskedShotAt = Date.now();
     this.d.log.info('An admin asked for a screenshot now.');
@@ -598,6 +635,10 @@ export class Monitor {
     const owner = this.owner;
     const shiftId = this.shiftId;
     if (!this.active || shiftId === null || !owner || this.shooting) return;
+    if (!this.shotsOn()) {
+      this.stopShots();
+      return;
+    }
     if (this.isLocked()) {
       // The lock screen isn't worth a screenshot: taken once it's unlocked (checked again in a minute too).
       this.shotWhenUnlocked = true;
@@ -609,8 +650,9 @@ export class Monitor {
     try {
       const result = await this.capture.screenshots();
       this.captureProblem = result.problem;
-      // A break or the clock-out began while the screens were being captured: the website wouldn't take it.
-      if (result.shots.length && this.owner === owner && this.active && this.shiftId === shiftId) {
+      // A break or the clock-out began while the screens were being captured, or screenshots were switched off: the
+      // server wouldn't take it.
+      if (result.shots.length && this.owner === owner && this.active && this.shiftId === shiftId && this.shotsOn()) {
         const capture = captureId();
         const takenAt = Date.now();
         for (const part of result.shots) {
@@ -637,7 +679,7 @@ export class Monitor {
       this.captureProblem = CAPTURE_WORDS.failed;
     } finally {
       this.shooting = false;
-      if (this.active && this.shiftId === shiftId) this.scheduleShot(Date.now() + this.shotMs());
+      if (this.active && this.shiftId === shiftId && this.shotsOn()) this.scheduleShot(Date.now() + this.shotMs());
       this.emitSoon();
     }
   }

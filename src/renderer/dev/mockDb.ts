@@ -375,6 +375,8 @@ export class MockDb {
   seenUpTo = new Map<number, number>();
   settings: Settings = {
     inactiveMinutes: 30,
+    // On here, so the pretend data shows screenshots (the server starts with them off).
+    screenshots: true,
     shotEveryMinutes: 5,
     breakMinutes: 15,
     breaksPerShift: 2,
@@ -897,6 +899,7 @@ export class MockDb {
     const s = this.settings;
     return {
       inactiveMinutes: s.inactiveMinutes,
+      screenshots: s.screenshots,
       shotEveryMinutes: s.shotEveryMinutes,
       breakMinutes: s.breakMinutes,
       breaksPerShift: s.breaksPerShift,
@@ -1114,7 +1117,7 @@ export class MockDb {
       chattingMinutes: this.summaryOf(shift, now).chattingMinutes,
       violations: live.violations,
       lastShotAt: live.lastShot?.takenAt ?? null,
-      captureNow: shift.captureAskedAt !== null,
+      captureNow: shift.captureAskedAt !== null && this.settings.screenshots,
       deviceName: shift.deviceName,
       thisDevice: shift.thisDevice,
     };

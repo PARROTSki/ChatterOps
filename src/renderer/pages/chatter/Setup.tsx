@@ -8,8 +8,11 @@ import { clock } from '../../lib/format';
 import { appStore } from '../../lib/store';
 import { takeOver } from './actions';
 
-/** macOS: screenshots need Screen Recording permission. Until it's allowed there's no clocking in. */
-export function ScreenAccessSetup({ access }: { access: ScreenAccess }) {
+/**
+ * macOS: seeing which app and window are in front (and screenshots, when they're on) needs Screen Recording permission.
+ * Until it's allowed there's no clocking in.
+ */
+export function ScreenAccessSetup({ access, screenshots }: { access: ScreenAccess; screenshots: boolean }) {
   const [asked, setAsked] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -29,8 +32,9 @@ export function ScreenAccessSetup({ access }: { access: ScreenAccess }) {
         </span>
         <h1 className="mt-4 text-[19px] font-semibold tracking-tight text-text">Allow screen recording</h1>
         <p className="mt-1.5 text-[13px] leading-relaxed text-text-2">
-          ChatterOps takes screenshots while you’re clocked in, so your Mac has to allow it once. Nothing is recorded when you’re not
-          clocked in.
+          {screenshots
+            ? 'ChatterOps sees which app is in front and takes screenshots while you’re clocked in, so your Mac has to allow it once. Nothing is recorded when you’re not clocked in.'
+            : 'ChatterOps sees which app and window are in front while you’re clocked in, and your Mac asks for this permission for that. Screenshots are off: no picture of your screen is taken.'}
         </p>
         {access === 'denied' || access === 'restricted' ? (
           <p className="mt-3 flex items-start gap-2 rounded-control bg-warning/10 px-3 py-2 text-[13px] leading-snug text-warning-ink">
@@ -96,7 +100,7 @@ export function OtherDevice({ device, shift }: { device: string; shift: ChatterS
           <span className="mt-1.5 text-xs text-text-2">Clocked in at {clock(shift.clockIn)}</span>
         </div>
         <p className="mx-auto mt-5 max-w-[300px] text-xs leading-relaxed text-text-3">
-          This computer takes over your shift, and the other one stops checking and taking screenshots.
+          This computer takes over your shift, and the other one stops checking your activity.
         </p>
         <Button variant="primary" size="lg" className="mt-4" fullWidth onClick={go} loading={busy}>
           Continue here

@@ -177,7 +177,8 @@ describe('shotVerdict', () => {
     for (const r of [fail(0, 'offline'), fail(0, 'timeout'), fail(429, 'too_many'), fail(507, 'disk_full'), fail(502), fail(503)]) {
       assert.equal(shotVerdict(r), 'retry', `${r.ok ? '' : r.status}`);
     }
-    for (const r of [fail(409, 'shift_closed'), fail(409, 'other_device'), fail(413, 'too_big'), fail(415, 'not_jpeg'), fail(404), fail(400), fail(403, 'forbidden')]) {
+    // shots_off: the Head Admin switched screenshots off (an app from before the switch still sends them).
+    for (const r of [fail(409, 'shift_closed'), fail(409, 'other_device'), fail(409, 'shots_off'), fail(413, 'too_big'), fail(415, 'not_jpeg'), fail(404), fail(400), fail(403, 'forbidden')]) {
       assert.equal(shotVerdict(r), 'drop', `${r.ok ? '' : r.status}`);
     }
     assert.equal(shotVerdict(fail(401, 'signed_out')), 'stop');

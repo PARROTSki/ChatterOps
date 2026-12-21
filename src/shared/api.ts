@@ -24,6 +24,8 @@ export interface Me {
 /** The settings every signed-in account gets (the monitoring rules). */
 export interface PublicSettings {
   inactiveMinutes: number;
+  /** Screenshots are taken (every shotEveryMinutes, and when an admin asks); off = none are taken. A server from before sends none: on. */
+  screenshots: boolean;
   shotEveryMinutes: number;
   breakMinutes: number;
   /** 0 = no limit. */
@@ -42,6 +44,7 @@ export interface PublicSettings {
 /** Everything the Head Admin can change (Settings). */
 export interface Settings {
   inactiveMinutes: number;
+  screenshots: boolean;
   shotEveryMinutes: number;
   breakMinutes: number;
   breaksPerShift: number;

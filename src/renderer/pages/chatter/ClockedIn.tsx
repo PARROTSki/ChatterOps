@@ -2,6 +2,7 @@ import { Camera, CircleAlert, Coffee, LogOut, MessagesSquare, TriangleAlert } fr
 import { useState, type ReactNode } from 'react';
 import type { ActivityState, ChatterState } from '../../../shared/api';
 import type { MonitorState } from '../../../shared/bridge';
+import { shotsOn } from '../../../shared/settings';
 import { Button, ConfirmDialog, ProgressBar, StatusPill, Stopwatch, notChattingTone } from '../../components';
 import { clock, count, duration, minutesText } from '../../lib/format';
 import { clockOut, startBreak } from './actions';
@@ -116,9 +117,11 @@ export function ClockedIn({ state, monitor }: { state: ChatterState; monitor: Mo
           <Row icon={<Coffee size={15} aria-hidden />} label="Breaks">
             {count(taken, 'taken', 'taken')} · {shift.breaksLeft === null ? 'no limit' : `${shift.breaksLeft} left`}
           </Row>
-          <Row icon={<Camera size={15} aria-hidden />} label="Last screenshot">
-            {lastShot ? clock(lastShot) : 'Not yet'}
-          </Row>
+          {shotsOn(settings) ? (
+            <Row icon={<Camera size={15} aria-hidden />} label="Last screenshot">
+              {lastShot ? clock(lastShot) : 'Not yet'}
+            </Row>
+          ) : null}
           <Row icon={<MessagesSquare size={15} aria-hidden />} label="Chatting this shift">
             {duration(shift.chattingMinutes)}
           </Row>

@@ -3,10 +3,11 @@
   ended), its violations, and every screenshot by time (newest first), each opening the lightbox. params: { id }.
 */
 import clsx from 'clsx';
-import { CalendarClock, ChevronDown, Clock3, Coffee, Images, LogIn, MessagesSquare, Monitor, ShieldAlert, ShieldCheck, Waypoints } from 'lucide-react';
+import { CalendarClock, ChevronDown, Clock3, Coffee, ImageOff, Images, LogIn, MessagesSquare, Monitor, ShieldAlert, ShieldCheck, Waypoints } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ActivityState, BreakView, ClosedBy, ShiftDetail, ShotGroup } from '../../../shared/api';
 import { STATE_HINT, STATE_LABEL } from '../../../shared/constants';
+import { shotsOn } from '../../../shared/settings';
 import {
   Badge,
   Button,
@@ -45,6 +46,7 @@ export function Shift({ params }: PageProps) {
   const hasHistory = useStore((s) => s.history.length > 0);
   const directory = useDirectory();
   const viewer = useShotViewer();
+  const shots = useStore((st) => shotsOn(st.session?.settings));
   const [open, setOpen] = useState(true);
   // An open shift keeps changing: ask again every 30 s (a closed one never changes).
   const { data, error, loading, refreshing, refetch } = useApi<ShiftDetail>(id ? `/shifts/${id}` : null, { poll: open ? 30_000 : undefined });
@@ -199,6 +201,7 @@ export function Shift({ params }: PageProps) {
           <Screenshots
             groups={groups}
             open={s.open}
+            shots={shots}
             onOpen={(g) => void viewer.open(groups, { title: [s.userName, s.teamName].filter(Boolean).join(' · '), start: g.shots[0].id })}
           />
         </div>
@@ -253,7 +256,7 @@ function BreakRow({ b, name }: { b: BreakView; name: string }) {
 }
 
 /** Every capture, newest first, grouped by hour; the first few at once, then the rest on request. */
-function Screenshots({ groups, open, onOpen }: { groups: ShotGroup[]; open: boolean; onOpen: (g: ShotGroup) => void }) {
+function Screenshots({ groups, open, shots, onOpen }: { groups: ShotGroup[]; open: boolean; shots: boolean; onOpen: (g: ShotGroup) => void }) {
   const [all, setAll] = useState(false);
   const shown = all ? groups : groups.slice(0, SHOTS_AT_FIRST);
   const hours = useMemo(() => {
@@ -300,13 +303,15 @@ function Screenshots({ groups, open, onOpen }: { groups: ShotGroup[]; open: bool
             </div>
           ) : null}
         </div>
-      ) : (
+      ) : shots ? (
         <EmptyState
           compact
           icon={Images}
           title="No screenshots yet"
           body={open ? 'The first one arrives a minute or so after they clock in.' : 'Nothing was captured during this shift.'}
         />
+      ) : (
+        <EmptyState compact icon={ImageOff} title="Screenshots are off" body="The Head Admin switched them off in Settings, so none are taken." />
       )}
     </section>
   );

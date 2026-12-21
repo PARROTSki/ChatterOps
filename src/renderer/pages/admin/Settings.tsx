@@ -1,7 +1,8 @@
 /*
   Settings (docs/DESIGN.md "Settings"): the monitoring rules for everyone, in cards (Monitoring, Breaks, Team coverage,
-  Automatic clock-out, Screenshots with the space they use, Chatter warnings). Each field says its range and what it does;
-  changes wait in a bar at the bottom until saved (PUT /settings: only the fields changed). Admins see them read-only.
+  Automatic clock-out, Screenshots (on or off, how often, how long they're kept and the space they use), Chatter
+  warnings). Each field says its range and what it does; changes wait in a bar at the bottom until saved (PUT /settings:
+  only the fields changed). Admins see them read-only.
 */
 import clsx from 'clsx';
 import {
@@ -39,7 +40,7 @@ type NumberKey =
   | 'keepShotsDays'
   | 'keepEvidenceDays'
   | 'maxShotsMb';
-type ChoiceKey = 'requireScreenChange' | 'warnChatters' | 'unlistedCounts';
+type ChoiceKey = 'screenshots' | 'requireScreenChange' | 'warnChatters' | 'unlistedCounts';
 
 interface NumberSpec {
   label: string;
@@ -169,7 +170,10 @@ export function Settings(_: PageProps) {
     const problems: Partial<Record<NumberKey, string>> = {};
     const changed = new Set<keyof SettingsValues>();
     if (!saved) return { changes, problems, changed };
+    // Screenshots switched off (or being switched off): how often they're taken is hidden, so not checked or sent.
+    const shotsOff = typeof saved.screenshots === 'boolean' && (choices.screenshots ?? saved.screenshots) === false;
     for (const key of Object.keys(NUMBERS) as NumberKey[]) {
+      if (key === 'shotEveryMinutes' && shotsOff) continue;
       const text = texts[key];
       if (text === undefined || text === String(saved[key])) continue;
       const problem = problemWith(key, text);
@@ -245,6 +249,9 @@ export function Settings(_: PageProps) {
     />
   );
 
+  // A server from before the switch sends no `screenshots`: screenshots are on there, and there's no switch to show.
+  const hasSwitch = typeof saved?.screenshots === 'boolean';
+  const shotsDraft = hasSwitch ? (choice('screenshots') ?? false) : true;
   const storage = data?.storage;
   const limitBytes = (problems.maxShotsMb ? saved?.maxShotsMb ?? 0 : toNumber(numberValue('maxShotsMb'))) * 1024 * 1024;
   const share = storage && limitBytes > 0 ? storage.bytes / limitBytes : 0;
@@ -266,8 +273,7 @@ export function Settings(_: PageProps) {
           ) : null}
 
           <div className="gap-4 @min-[1000px]:columns-2">
-            <Section icon={Activity} title="Monitoring" subtitle="What counts as chatting, and how often screens are captured.">
-              {field('shotEveryMinutes')}
+            <Section icon={Activity} title="Monitoring" subtitle="What counts as chatting, and when it’s a violation.">
               {field('inactiveMinutes')}
               {field('idleSeconds')}
               <SwitchRow
@@ -330,7 +336,22 @@ export function Settings(_: PageProps) {
               {field('offlineClockOutMinutes', <p className="mt-3 text-xs text-text-3">Shifts also close by themselves after 16 hours.</p>)}
             </Section>
 
-            <Section icon={Images} title="Screenshots" subtitle="How long they’re kept and how much space they may use.">
+            <Section icon={Images} title="Screenshots" subtitle="Whether chatters’ screens are captured, how often, and how long they’re kept.">
+              {hasSwitch ? (
+                <SwitchRow
+                  label="Take screenshots"
+                  hint={
+                    shotsDraft
+                      ? 'While chatters are clocked in (not on a break), their screens are captured as often as set below, and when an admin asks. Admins see them on Live, Shifts and in violations.'
+                      : 'Off: no screenshots are taken. Activity is still checked, and Live shows each chatter’s state and the app in front. Screenshots already kept are deleted after the days below.'
+                  }
+                  checked={shotsDraft}
+                  changed={changed.has('screenshots')}
+                  disabled={!canEdit || saving}
+                  onChange={(v) => setChoice('screenshots', v)}
+                />
+              ) : null}
+              {shotsDraft ? field('shotEveryMinutes') : null}
               {field('keepShotsDays')}
               {field('keepEvidenceDays')}
               {field('maxShotsMb')}

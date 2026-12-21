@@ -1,8 +1,8 @@
 # ChatterOps: design
 
 A desktop program (Windows and macOS) for an OFM agency: chatters clock in and out and take breaks; while they're clocked
-in, ChatterOps watches whether they're actually chatting and takes a screenshot every 5 minutes; admins see the screens,
-the breaks and the violations, and are notified. All data lives on the ChatterOps server (docs/API.md); the program
+in, ChatterOps watches whether they're actually chatting and, when the Head Admin switches screenshots on, takes a
+screenshot every 5 minutes; admins see who's chatting (and the screens), the breaks and the violations, and are notified. All data lives on the ChatterOps server (docs/API.md); the program
 is only the client. The server's address is built in and never shown (src/main/server.ts).
 
 The owner is not a developer. Every word on screen is plain, short and friendly. No jargon ("heartbeat", "token",
@@ -69,9 +69,12 @@ served by the main process with the token (cached in memory).
   A helper that fails gives `null` (the website then counts the sample as an unlisted app); never crashes the app.
 - Every 30 s the samples go to `POST /my/activity` (≤ 300 a request). Kept in memory while the website can't be reached
   (6 hours at most). The answer is the chatter's state (status, minutes not chatting, captureNow…).
-- Screenshots: one right after clock-in (and after a break), then every `shotEveryMinutes`, and when an admin asks
-  (`captureNow`). Each display separately, at most 1600 px wide, JPEG quality 62, queued on disk (the app data folder's
-  `queue/`) and uploaded one at a time with retries (5 s doubling to 5 min). A 409 `shift_closed` drops the item.
+- Screenshots, only while the Head Admin has them switched on (`settings.screenshots`, off at first; a server from before
+  the switch sends none: on): one right after clock-in (and after a break), then every `shotEveryMinutes`, and when an
+  admin asks (`captureNow`). Each display separately, at most 1600 px wide, JPEG quality 62, queued on disk (the app data
+  folder's `queue/`) and uploaded one at a time with retries (5 s doubling to 5 min). A 409 (`shift_closed`,
+  `shots_off`…) drops the item. Switched off, the timer stops and the ones waiting on disk for that server are deleted;
+  switched on during a shift, the next one is due as usual. Nothing is captured before the server's settings are known.
 - Breaks: sampling and screenshots stop; the break ends by itself at `until` (the app asks the website for its state then).
 - Power: sleep stops the timers; waking asks the website for the state (it may have clocked the shift out) and restarts.
 - Warnings to the chatter (when `warnChatters`): a notification at `inactiveMinutes − 5` minutes not chatting, and when a
@@ -141,17 +144,18 @@ A centered card on a soft gradient background: the mark, "Sign in to ChatterOps"
 Header: the mark, their name, a menu (Account, Sign out).
 - Not clocked in: a greeting ("Good afternoon, Mia"), a big round "Clock in" button (gradient, 168 px), under it:
   "While you're clocked in, ChatterOps checks that you're chatting and takes a screenshot of your screen every 5 minutes."
+  (screenshots off: "…checks that you're chatting. No screenshots are taken.")
   Today: worked time, breaks. A notice when the last shift was closed for them ("You were clocked out at 2:15 PM because
   ChatterOps couldn't reach your computer for an hour").
 - Clocked in: the shift timer big (02:14:33), a status pill ("Chatting" green / "Not chatting · 12 min" amber with a thin
   progress bar toward 30), two buttons: "Take a 15-minute break" (secondary, coffee icon; disabled with why when no breaks
   are left) and "Clock out" (danger outline, after "Clock out now?" confirm). Rows: Breaks (1 taken · 1 left / no limit),
-  Last screenshot (3:41 PM). A warning card when `notChattingMinutes ≥ inactiveMinutes − 5` ("You haven't been chatting for
+  Last screenshot (3:41 PM; only while screenshots are on). A warning card when `notChattingMinutes ≥ inactiveMinutes − 5` ("You haven't been chatting for
   26 minutes. At 30, the admins are notified."). In small text: "Chatting counts in any chat app or site, while you're
   typing or clicking and the chat is moving."
 - On a break: a big countdown ring (sky blue) "12:45 left", "Enjoy your break", "I'm back" button. At 0 it switches back by
   itself.
-- Footer line: an eye icon "Monitoring on · next screenshot in 2 min" (or "Offline: your activity is saved and sent when
+- Footer line: an eye icon "Monitoring on · next screenshot in 2 min" (screenshots off: "Monitoring on"; or "Offline: your activity is saved and sent when
   you're back online", or a problem in words).
 - macOS without Screen Recording: a setup card instead of the clock button (Allow screen recording → steps → Quit &
   reopen).
@@ -168,7 +172,9 @@ Top of each page: title, a one-line subtitle, actions on the right, the alerts b
   first screenshot"), the status pill over its top-left corner, "4 min ago" over its bottom-right; under it the avatar,
   name, team dot; the app and title in front (truncated); a thin bar "Not chatting 12 of 30 min" (amber past half, red
   past 25); chips: shift time, breaks (count), violations this shift. Card menu: Open shift, Take a screenshot now,
-  Clock out (confirm). Clicking the picture opens the Lightbox on this shift's screenshots. Below the grid: "Not clocked
+  Clock out (confirm). Clicking the picture opens the Lightbox on this shift's screenshots. Screenshots off: no picture
+  and no Take a screenshot now; the status pill sits in a strip at the top of the card, and the page's subtitle says
+  "Screenshots are off (Settings)". Below the grid: "Not clocked
   in" (compact rows: avatar, name, team, last clock-out). Refreshes every 10 s.
 - **Shift** (page or wide drawer, from Live, Shifts or a violation): name, team, clock-in → out, worked, breaks, chatting
   %, violations; the timeline bar of the whole shift with a legend; Breaks (each: start → end, minutes, how it ended);
@@ -195,9 +201,10 @@ Top of each page: title, a one-line subtitle, actions on the right, the alerts b
   app or site" (a word or name + Chatting / Not chatting) for ones not seen yet. The built-in words in a folded section.
 - **Admins** (Head Admin): the Head Admin first (a crown, "Can't be removed"), then admins with the same actions as
   chatters; Add admin.
-- **Settings**: cards Monitoring (screenshot interval, inactive after, keyboard/mouse counts for, the window must
-  change, apps and sites that aren't sorted count as: Chatting / Not chatting, with a link to Apps & sites), Breaks, Team
-  coverage, Automatic clock-out, Screenshots (keep days, evidence days, max MB with the space used and free), Chatter
+- **Settings**: cards Monitoring (inactive after, keyboard/mouse counts for, the window must change, apps and sites
+  that aren't sorted count as: Chatting / Not chatting, with a link to Apps & sites), Breaks, Team coverage, Automatic
+  clock-out, Screenshots (Take screenshots on / off, the interval while on, keep days, evidence days, max MB with the space
+  used and free; a server from before the switch: no switch shown), Chatter
   warnings; a sticky save
   bar when something changed; for admins read-only with "Only the Head Admin can change these."
 - **Account**: name, username, role; change password; theme (System / Light / Dark); start at login; notifications; the

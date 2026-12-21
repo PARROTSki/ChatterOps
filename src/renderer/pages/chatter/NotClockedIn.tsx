@@ -2,6 +2,7 @@ import { CircleAlert, CircleArrowUp, Clock3, Coffee, Info, Play, X } from 'lucid
 import { useState } from 'react';
 import type { ChatterState } from '../../../shared/api';
 import type { UpdateState } from '../../../shared/bridge';
+import { shotsOn } from '../../../shared/settings';
 import { Spinner } from '../../components';
 import { clockedOutNotice, duration, firstName, greeting, weekdayDay } from '../../lib/format';
 import { useServerNow } from '../../lib/hooks';
@@ -61,8 +62,14 @@ export function NotClockedIn({ state }: { state: ChatterState }) {
       <div className="flex flex-1 flex-col items-center justify-center py-6">
         <ClockInButton busy={busy} onClick={onClockIn} />
         <p className="mt-6 max-w-[310px] text-center text-[13px] leading-relaxed text-text-2">
-          While you’re clocked in, ChatterOps checks that you’re chatting and takes a screenshot of your screen every{' '}
-          {state.settings.shotEveryMinutes === 1 ? 'minute' : `${state.settings.shotEveryMinutes} minutes`}.
+          {shotsOn(state.settings) ? (
+            <>
+              While you’re clocked in, ChatterOps checks that you’re chatting and takes a screenshot of your screen every{' '}
+              {state.settings.shotEveryMinutes === 1 ? 'minute' : `${state.settings.shotEveryMinutes} minutes`}.
+            </>
+          ) : (
+            'While you’re clocked in, ChatterOps checks that you’re chatting. No screenshots are taken.'
+          )}
         </p>
         {error ? (
           <p role="alert" className="mt-3 flex max-w-[310px] items-start gap-2 text-[13px] leading-snug text-danger-ink">

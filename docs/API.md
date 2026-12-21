@@ -26,7 +26,7 @@ and answer are in `src/shared/api.ts` (the desktop app) and are mirrored by the 
 | 403 | `password_change` | The account must choose its own password first (`POST /me/password`). |
 | 403 | `forbidden` | This role can't do that. |
 | 404 | `not_found` | |
-| 409 | `clocked_in`, `not_clocked_in`, `on_break`, `not_on_break`, `break_limit`, `other_device`, `shift_closed`, `taken` | State conflicts (details in `error`). |
+| 409 | `clocked_in`, `not_clocked_in`, `on_break`, `not_on_break`, `break_limit`, `other_device`, `shift_closed`, `taken`, `shots_off` | State conflicts (details in `error`). |
 | 413 | `too_big` | Upload (or a JSON body) too big. |
 | 415 | `not_jpeg` | A screenshot that isn't a JPEG. |
 | 429 | `too_many` | Too many sign-in tries or wrong passwords (wait), or too much activity or too many screenshots at once. |
@@ -96,8 +96,10 @@ Raw body: one display's screenshot as `image/jpeg` (≤ 6 MB, checked by its fir
 it was taken (≤ 12 hours), `screen` = 0-based display index (0 = main display), `screens` = how many displays were
 captured at that moment, `width`/`height` = its size in pixels. The same `capture` + `screen` sent twice (a retry after a
 lost answer) is stored once (201 with the first id).
-- 201 `{ id }`. 409 `shift_closed` when the time isn't inside the shift (the app drops it); 409 `other_device`;
-  413 `too_big`; 415 `not_jpeg`; 429 `too_many` (over 60 images for a shift in 10 minutes); 507 `disk_full`.
+- 201 `{ id }`. 409 `shots_off` while screenshots are switched off (Settings: the app drops it, and an app that knows
+  the setting takes none); 409 `shift_closed` when the time isn't inside the shift (the app drops it); 409
+  `other_device`; 413 `too_big`; 415 `not_jpeg`; 429 `too_many` (over 60 images for a shift in 10 minutes); 507
+  `disk_full`.
 
 ## Admins (roles `admin` and `head`)
 
@@ -118,7 +120,8 @@ Every active chatter (clocked in first), each team with its coverage state, unre
 - `DELETE /users/:id` → `{ ok: true }` — deletes the account with its shifts, activity, screenshots and violations.
   Never the Head Admin (403); an admin only by the Head Admin.
 - `POST /users/:id/capture` → `{ ok: true, askedAt }` — "take a screenshot now": the chatter's app gets
-  `shift.captureNow = true` with its next activity answer (within ~30 s). 409 `not_clocked_in`, `on_break`.
+  `shift.captureNow = true` with its next activity answer (within ~30 s). 409 `not_clocked_in`, `on_break`, `shots_off`
+  (screenshots are switched off; `captureNow` is never true then).
 - `POST /users/:id/clock-out` → `{ ok: true }` — an admin clocks a chatter out (closedBy `admin`).
 
 ### Teams
@@ -175,7 +178,8 @@ Sorting an app from the list = a rule with its `label` as the pattern.
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | inactiveMinutes | 30 | 10–240 | A violation after this long without chatting (break time doesn't count: a break pauses it). |
-| shotEveryMinutes | 5 | 1–60 | Screenshot interval while clocked in. |
+| screenshots | false | | Screenshots are taken (off until the Head Admin switches them on). Off: none are taken or kept, and "take a screenshot now" is refused. A server from before this setting sends none, which the app reads as on. |
+| shotEveryMinutes | 5 | 1–60 | Screenshot interval while clocked in (while `screenshots` is on). |
 | breakMinutes | 15 | 5–60 | Length of a break. |
 | breaksPerShift | 0 | 0–10 | Breaks allowed per shift (0 = no limit). |
 | idleSeconds | 180 | 60–900 | Keyboard or mouse use within this counts as active. |

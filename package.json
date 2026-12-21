@@ -1,7 +1,7 @@
 {
   "name": "chatterops",
   "productName": "ChatterOps",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "ChatterOps: clock-ins, breaks, screenshots and activity monitoring for chatters, with admins notified of violations.",
   "private": true,
   "license": "UNLICENSED",

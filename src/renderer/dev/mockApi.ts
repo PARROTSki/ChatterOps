@@ -131,6 +131,7 @@ const COLOR = /^#[0-9A-Fa-f]{6}$/;
 /** What each setting is called on the Settings page, and what it takes (docs/API.md "Settings"). */
 const SETTING_RULES: Record<keyof Settings, { label: string; range?: [number, number]; unit?: string; kind: 'number' | 'boolean' | 'unlisted' }> = {
   inactiveMinutes: { label: 'Not chatting before a violation', range: [10, 240], unit: 'minutes', kind: 'number' },
+  screenshots: { label: 'Take screenshots', kind: 'boolean' },
   shotEveryMinutes: { label: 'Screenshot every', range: [1, 60], unit: 'minutes', kind: 'number' },
   breakMinutes: { label: 'Break length', range: [5, 60], unit: 'minutes', kind: 'number' },
   breaksPerShift: { label: 'Breaks per shift', range: [0, 10], kind: 'number' },
@@ -336,6 +337,7 @@ export class MockApi {
     });
 
     this.on('PUT', '/my/shots', 'chatter', ({ me, query, now }) => {
+      if (!db.settings.screenshots) conflict('shots_off', 'Screenshots are switched off (Settings → Screenshots).');
       const shiftId = queryInt(query, 'shiftId', 1, Number.MAX_SAFE_INTEGER, 'shiftId') ?? bad('Say which shift (shiftId).');
       const shift = db.shifts.find((s) => s.id === shiftId && s.userId === me.id) ?? notFound('That shift isn’t one of yours.');
       const capture = query.get('capture') ?? '';
@@ -465,6 +467,7 @@ export class MockApi {
 
     this.on('POST', '/users/:id/capture', 'admin', ({ params, now }) => {
       const user = chatterAt(params.id);
+      if (!db.settings.screenshots) conflict('shots_off', 'Screenshots are switched off (Settings → Screenshots).');
       const shift = db.openShiftOf(user.id) ?? conflict('not_clocked_in', `${user.name} isn’t clocked in.`);
       if (shift.breaks.some((b) => b.end === null)) conflict('on_break', `${user.name} is on a break: nothing is captured until it ends.`);
       shift.captureAskedAt = now;

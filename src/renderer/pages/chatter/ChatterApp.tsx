@@ -1,6 +1,7 @@
 import { ChevronDown, CircleUserRound, CloudOff, Coffee, Eye, EyeOff, LogOut, TriangleAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { MonitorState } from '../../../shared/bridge';
+import { shotsOn } from '../../../shared/settings';
 import { Avatar, Button, LogoMark, Menu, Skeleton, Toaster, toast } from '../../components';
 import { failText } from '../../lib/api';
 import { bridge } from '../../lib/bridge';
@@ -40,8 +41,10 @@ function ChatterHome({ monitor }: { monitor: MonitorState | null }) {
   const shift = state.shift;
   if (shift && monitor.otherDevice) return <OtherDevice device={monitor.otherDevice} shift={shift} />;
   if (!shift) {
-    // macOS: screenshots need Screen Recording; without it there's no clocking in.
-    if (bridge().app.platform === 'darwin' && monitor.screenAccess !== 'granted') return <ScreenAccessSetup access={monitor.screenAccess} />;
+    // macOS: seeing the app in front (and screenshots) needs Screen Recording; without it there's no clocking in.
+    if (bridge().app.platform === 'darwin' && monitor.screenAccess !== 'granted') {
+      return <ScreenAccessSetup access={monitor.screenAccess} screenshots={shotsOn(state.settings)} />;
+    }
     return <NotClockedIn state={state} />;
   }
   if (shift.onBreak) return <OnBreak state={state} />;

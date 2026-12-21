@@ -3,10 +3,11 @@
   in it (5 minutes either side included) big, and the decision with a note. params: { id }.
 */
 import clsx from 'clsx';
-import { CalendarClock, Clock3, Images, ListTree, ShieldAlert, ShieldQuestion } from 'lucide-react';
+import { CalendarClock, Clock3, ImageOff, Images, ListTree, ShieldAlert, ShieldQuestion } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { MinuteView, ShotGroup, ViolationDetail, ViolationView } from '../../../shared/api';
 import { STATE_LABEL } from '../../../shared/constants';
+import { shotsOn } from '../../../shared/settings';
 import {
   Avatar,
   Badge,
@@ -39,6 +40,7 @@ export function Violation({ params }: PageProps) {
   const { data, error, loading, refreshing, refetch, setData } = useApi<ViolationDetail>(id ? `/violations/${id}` : null);
   const directory = useDirectory();
   const viewer = useShotViewer();
+  const shots = useStore((st) => shotsOn(st.session?.settings));
 
   const v = data?.violation;
   const team = v?.teamId !== null && v?.teamId !== undefined ? directory.teamById.get(v.teamId) : undefined;
@@ -134,13 +136,15 @@ export function Violation({ params }: PageProps) {
                     </li>
                   ))}
                 </ul>
-              ) : (
+              ) : shots ? (
                 <EmptyState
                   compact
                   icon={Images}
                   title="No screenshots from this stretch"
                   body="Nothing was captured: the app on their computer may not have been reporting, or the screen was locked."
                 />
+              ) : (
+                <EmptyState compact icon={ImageOff} title="Screenshots are off" body="The Head Admin switched them off in Settings, so none were taken." />
               )}
             </section>
           </div>

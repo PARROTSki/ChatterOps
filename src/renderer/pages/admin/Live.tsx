@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { LiveBoard, LiveChatter, ShiftDetail, ShotGroup, TeamView } from '../../../shared/api';
+import { shotsOn } from '../../../shared/settings';
 import {
   Avatar,
   Button,
@@ -60,7 +61,10 @@ function readFilter(): TeamFilter {
   return saved && Number.isInteger(id) ? id : 'all';
 }
 
-/** Live: who's clocked in right now, their latest screenshot and whether they're chatting. Refreshes every 10 s. */
+/**
+ * Live: who's clocked in right now, their latest screenshot (while screenshots are on) and whether they're chatting.
+ * Refreshes every 10 s.
+ */
 export function Live(_: PageProps) {
   const { data: board, error, loading, refetch } = useApi<LiveBoard>('/live', { poll: 10_000 });
   const setUnread = useStore((s) => s.setUnread);
@@ -114,7 +118,14 @@ export function Live(_: PageProps) {
 
   return (
     <Page>
-      <PageHeader title="Live" subtitle="Who’s clocked in right now. Updates every 10 seconds." />
+      <PageHeader
+        title="Live"
+        subtitle={
+          board && !shotsOn(board.settings)
+            ? 'Who’s clocked in right now. Updates every 10 seconds. Screenshots are off (Settings).'
+            : 'Who’s clocked in right now. Updates every 10 seconds.'
+        }
+      />
 
       {error && !board ? <PageError title="Live couldn’t be loaded" error={error.error} onRetry={refetch} /> : null}
       {error && board ? (
@@ -161,7 +172,7 @@ export function Live(_: PageProps) {
                 compact
                 icon={UserRoundCheck}
                 title={activeFilter === 'all' ? 'Nobody is clocked in right now' : 'Nobody from this team is clocked in right now'}
-                body="Their screens show up here as soon as they clock in."
+                body={shotsOn(board.settings) ? 'Their screens show up here as soon as they clock in.' : 'They show up here as soon as they clock in.'}
               />
             </div>
           ) : (
@@ -172,6 +183,7 @@ export function Live(_: PageProps) {
                   chatter={c}
                   team={c.teamId !== null ? teams.get(c.teamId) : undefined}
                   limit={board.settings.inactiveMinutes}
+                  shots={shotsOn(board.settings)}
                   onShots={() => void openShots(c)}
                   onOpenShift={() => c.shift && navigate('shift', { id: c.shift.id })}
                   onScreenshot={() => void askForScreenshot(c)}
@@ -319,6 +331,7 @@ function ChatterCard({
   chatter,
   team,
   limit,
+  shots,
   onShots,
   onOpenShift,
   onScreenshot,
@@ -327,6 +340,8 @@ function ChatterCard({
   chatter: LiveChatter;
   team?: TeamView;
   limit: number;
+  /** Screenshots are on (Settings): the latest one shows; off, only the state. */
+  shots: boolean;
   onShots: () => void;
   onOpenShift: () => void;
   onScreenshot: () => void;
@@ -341,42 +356,49 @@ function ChatterCard({
 
   return (
     <article className="card flex min-w-0 flex-col overflow-hidden" aria-label={chatter.name}>
-      <button
-        type="button"
-        onClick={onShots}
-        disabled={!main}
-        aria-label={main ? `See ${firstName(chatter.name)}’s screenshots` : `${firstName(chatter.name)} has no screenshot yet`}
-        className="group relative block aspect-video w-full overflow-hidden bg-surface-2 text-left disabled:cursor-default"
-      >
-        {main ? (
-          <ShotImage id={main.id} alt="" className="absolute inset-0 transition-transform duration-300 group-hover:scale-[1.015]" />
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-text-3">
-            {shift.onBreak ? <Coffee size={22} aria-hidden /> : <ImageOff size={22} aria-hidden />}
-            <span className="text-xs">{shift.onBreak ? 'Nothing is captured during a break' : 'Waiting for the first screenshot'}</span>
-          </div>
-        )}
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/35 to-transparent opacity-80" />
-        <span className="absolute top-2.5 left-2.5 max-w-[calc(100%-20px)]">
+      {shots ? null : (
+        <div className="flex items-center border-b border-border bg-surface-2 px-4 py-2.5">
           <StatusPill state={state} variant="solid" />
-        </span>
-        {askedFor ? (
-          <span className="absolute top-2.5 right-2.5 inline-flex h-6 items-center gap-1.5 rounded-full bg-surface/95 px-2.5 text-2xs font-semibold text-text shadow-pop">
-            <Spinner size={11} /> Screenshot asked for
+        </div>
+      )}
+      {shots ? (
+        <button
+          type="button"
+          onClick={onShots}
+          disabled={!main}
+          aria-label={main ? `See ${firstName(chatter.name)}’s screenshots` : `${firstName(chatter.name)} has no screenshot yet`}
+          className="group relative block aspect-video w-full overflow-hidden bg-surface-2 text-left disabled:cursor-default"
+        >
+          {main ? (
+            <ShotImage id={main.id} alt="" className="absolute inset-0 transition-transform duration-300 group-hover:scale-[1.015]" />
+          ) : (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-text-3">
+              {shift.onBreak ? <Coffee size={22} aria-hidden /> : <ImageOff size={22} aria-hidden />}
+              <span className="text-xs">{shift.onBreak ? 'Nothing is captured during a break' : 'Waiting for the first screenshot'}</span>
+            </div>
+          )}
+          <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-14 bg-gradient-to-t from-black/35 to-transparent opacity-80" />
+          <span className="absolute top-2.5 left-2.5 max-w-[calc(100%-20px)]">
+            <StatusPill state={state} variant="solid" />
           </span>
-        ) : null}
-        {extraScreens > 0 ? (
-          <span className="absolute bottom-2.5 left-2.5 inline-flex h-6 items-center gap-1 rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white backdrop-blur">
-            <Monitor size={11} aria-hidden /> +{count(extraScreens, 'screen')}
-          </span>
-        ) : null}
-        {shot ? (
-          <TimeAgo
-            at={shot.takenAt}
-            className="absolute right-2.5 bottom-2.5 inline-flex h-6 items-center rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white tabular-nums backdrop-blur"
-          />
-        ) : null}
-      </button>
+          {askedFor ? (
+            <span className="absolute top-2.5 right-2.5 inline-flex h-6 items-center gap-1.5 rounded-full bg-surface/95 px-2.5 text-2xs font-semibold text-text shadow-pop">
+              <Spinner size={11} /> Screenshot asked for
+            </span>
+          ) : null}
+          {extraScreens > 0 ? (
+            <span className="absolute bottom-2.5 left-2.5 inline-flex h-6 items-center gap-1 rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white backdrop-blur">
+              <Monitor size={11} aria-hidden /> +{count(extraScreens, 'screen')}
+            </span>
+          ) : null}
+          {shot ? (
+            <TimeAgo
+              at={shot.takenAt}
+              className="absolute right-2.5 bottom-2.5 inline-flex h-6 items-center rounded-full bg-black/55 px-2.5 text-2xs font-semibold text-white tabular-nums backdrop-blur"
+            />
+          ) : null}
+        </button>
+      ) : null}
 
       <div className="flex flex-1 flex-col gap-3 p-4">
         <div className="flex items-center gap-3">
@@ -393,13 +415,17 @@ function ChatterCard({
             trigger={<IconButton icon={Ellipsis} label={`Actions for ${firstName(chatter.name)}`} tooltip={false} />}
             items={[
               { label: 'Open shift', icon: Clock3, onSelect: onOpenShift },
-              {
-                label: 'Take a screenshot now',
-                icon: Camera,
-                onSelect: onScreenshot,
-                disabled: Boolean(shift.onBreak),
-                hint: shift.onBreak ? 'Not during a break' : undefined,
-              },
+              ...(shots
+                ? [
+                    {
+                      label: 'Take a screenshot now',
+                      icon: Camera,
+                      onSelect: onScreenshot,
+                      disabled: Boolean(shift.onBreak),
+                      hint: shift.onBreak ? 'Not during a break' : undefined,
+                    },
+                  ]
+                : []),
               { separator: true },
               { label: 'Clock out', icon: LogOut, onSelect: onClockOut, danger: true },
             ]}
