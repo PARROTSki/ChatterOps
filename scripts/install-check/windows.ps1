@@ -52,7 +52,7 @@ function Press([string[]]$names) {
 }
 
 # Presses the first thing whose name matches, or points the mouse at it (what only shows while it's pointed at).
-Add-Type -Namespace Check -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+Add-Type -Namespace Check -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h); [DllImport("user32.dll")] static extern void mouse_event(uint what, int x, int y, uint data, System.IntPtr extra); public static void Click() { mouse_event(2, 0, 0, 0, System.IntPtr.Zero); mouse_event(4, 0, 0, 0, System.IntPtr.Zero); }'
 function FindLike([string]$pattern) {
   foreach ($e in $auto::RootElement.FindAll($scope::Descendants, $any)) { if ($e.Current.Name -match $pattern -and -not $e.Current.BoundingRectangle.IsEmpty) { return $e } }
 }
@@ -137,8 +137,8 @@ if ($DownloadUrl) {
       Start-Sleep 2; Shot 'edge-pointed-at'; Words '*Chrome_WidgetWin*' 90
       if (Press @('More actions', 'More actions for this download', 'More')) { Start-Sleep 2; Shot 'edge-more'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Keep')) { Start-Sleep 3; Shot 'edge-keep'; Words '*Chrome_WidgetWin*' 90 }
-      [Check.Mouse]::SetCursorPos(300, 500) | Out-Null
-      if (Press @('Open menu')) { Start-Sleep 2; Shot 'edge-delete-menu'; Words '*Chrome_WidgetWin*' 90 }
+      # "Keep anyway" is behind the arrow next to Delete.
+      if (PointAt '^Open menu$') { [Check.Mouse]::Click(); Start-Sleep 2; Shot 'edge-delete-menu'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Keep anyway')) { Start-Sleep 3; Shot 'edge-kept'; Words '*Chrome_WidgetWin*' 60 }
     }
     Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
