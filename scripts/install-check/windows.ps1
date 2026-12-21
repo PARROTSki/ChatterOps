@@ -137,7 +137,8 @@ if ($DownloadUrl) {
       Start-Sleep 2; Shot 'edge-pointed-at'; Words '*Chrome_WidgetWin*' 90
       if (Press @('More actions', 'More actions for this download', 'More')) { Start-Sleep 2; Shot 'edge-more'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Keep')) { Start-Sleep 3; Shot 'edge-keep'; Words '*Chrome_WidgetWin*' 90 }
-      if (Press @('Show more', 'Show More')) { Start-Sleep 2; Shot 'edge-show-more' }
+      [Check.Mouse]::SetCursorPos(300, 500) | Out-Null
+      if (Press @('Open menu')) { Start-Sleep 2; Shot 'edge-delete-menu'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Keep anyway')) { Start-Sleep 3; Shot 'edge-kept'; Words '*Chrome_WidgetWin*' 60 }
     }
     Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
