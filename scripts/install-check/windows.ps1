@@ -1,0 +1,107 @@
+# Installs ChatterOps on this PC the way a person does (an installer that came from the internet) and takes a picture of
+# every step: pwsh scripts/install-check/windows.ps1 -Installer <the .exe> -Out <folder for the pictures>. For GitHub's
+# machines only (.github/workflows/install-check.yml): it changes this PC's settings. It fails at the end when
+# ChatterOps didn't open.
+param([Parameter(Mandatory)][string]$Installer, [Parameter(Mandatory)][string]$Out, [string]$DownloadUrl = '')
+$ErrorActionPreference = 'Continue'
+New-Item -ItemType Directory -Force -Path $Out | Out-Null
+$Installer = (Resolve-Path $Installer).Path
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
+$script:n = 0
+$auto = [System.Windows.Automation.AutomationElement]
+$scope = [System.Windows.Automation.TreeScope]
+$any = [System.Windows.Automation.Condition]::TrueCondition
+
+function Shot([string]$name) {
+  $script:n++
+  $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+  $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  try { $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size) } catch { Write-Host "no picture: $_" }
+  $bmp.Save((Join-Path $Out ('{0:00}-{1}.png' -f $script:n, $name)))
+  $g.Dispose(); $bmp.Dispose()
+  Write-Host "== picture $($script:n): $name"
+}
+
+function Words([string]$like = '*', [int]$most = 60) {
+  foreach ($w in $auto::RootElement.FindAll($scope::Children, $any)) {
+    $title = $w.Current.Name
+    if ("$title|$($w.Current.ClassName)" -notlike $like) { continue }
+    Write-Host "# window: $title ($($w.Current.ClassName)) $($w.Current.BoundingRectangle)"
+    $i = 0
+    foreach ($e in $w.FindAll($scope::Descendants, $any)) {
+      if (-not $e.Current.Name) { continue }
+      Write-Host "  $($e.Current.ControlType.ProgrammaticName -replace 'ControlType\.',''): $($e.Current.Name)"
+      if (++$i -ge $most) { break }
+    }
+  }
+}
+
+function Press([string[]]$names) {
+  foreach ($name in $names) {
+    $c = New-Object System.Windows.Automation.PropertyCondition($auto::NameProperty, $name)
+    $e = $auto::RootElement.FindFirst($scope::Descendants, $c)
+    if (-not $e) { continue }
+    try {
+      $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
+      Write-Host "pressed $name"; return $true
+    } catch { Write-Host "couldn't press ${name}: $_" }
+  }
+  Write-Host "not there: $($names -join ', ')"
+  return $false
+}
+
+Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, OSArchitecture | Format-List
+$explorer = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer'
+$policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
+Write-Host "SmartScreen before: $((Get-ItemProperty $explorer -ErrorAction SilentlyContinue).SmartScreenEnabled), policy: $((Get-ItemProperty $policy -ErrorAction SilentlyContinue).EnableSmartScreen)"
+Set-ItemProperty $explorer SmartScreenEnabled Warn
+if (-not (Test-Path $policy)) { New-Item -Force $policy | Out-Null }
+Set-ItemProperty $policy EnableSmartScreen 1 -Type DWord
+Set-ItemProperty $policy ShellSmartScreenLevel Warn
+(New-Object -ComObject Shell.Application).MinimizeAll()
+Start-Sleep 2
+
+# 1. The installer, marked as a browser marks a download, opened from the Explorer.
+Set-Content -Path $Installer -Stream Zone.Identifier -Value "[ZoneTransfer]`r`nZoneId=3`r`nHostUrl=https://github.com/"
+Shot 'desktop'
+Start-Process explorer.exe -ArgumentList "`"$Installer`""
+Start-Sleep 12
+Shot 'protected-your-pc'
+Words
+if (Press @('More info')) {
+  Start-Sleep 2
+  Shot 'more-info'
+  Words '*SmartScreen*'
+  Press @('Run anyway') | Out-Null
+} else {
+  Get-Process | Where-Object { $_.ProcessName -match 'smartscreen|ChatterOps' } | Format-Table ProcessName, Id
+}
+
+# 2. It installs by itself, then opens.
+foreach ($i in 1..8) { Start-Sleep -Milliseconds 1200; Shot "installing-$i"; if (Get-Process ChatterOps -ErrorAction SilentlyContinue) { break } }
+Words '*ChatterOps*'
+$opened = $false
+foreach ($i in 1..40) { if (Get-Process ChatterOps -ErrorAction SilentlyContinue | Where-Object MainWindowHandle) { $opened = $true; break }; Start-Sleep 1 }
+Start-Sleep 5
+Shot 'opened'
+Words '*ChatterOps*' 30
+Get-Process ChatterOps -ErrorAction SilentlyContinue | Stop-Process -Force
+
+# 3. What the browsers say about the download.
+if ($DownloadUrl) {
+  $browsers = @{ edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
+  foreach ($b in $browsers.Keys) {
+    if (-not (Test-Path $browsers[$b])) { Write-Host "no $b here"; continue }
+    Start-Process $browsers[$b] -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\$b", $DownloadUrl
+    Start-Sleep 18
+    Shot "$b-download"
+    Start-Sleep 10
+    Shot "$b-download-after"
+    Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
+    Start-Sleep 2
+  }
+}
+
+Write-Host "ChatterOps opened: $opened"
+if (-not $opened) { exit 1 }

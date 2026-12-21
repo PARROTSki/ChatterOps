@@ -1,0 +1,72 @@
+# Installs the newest release on real Windows PCs and Macs the way a person does, and takes a picture of every step (the
+# "install-pictures-…" artifacts): run by hand (Actions → Install check → Run workflow), and when the check itself
+# changes. It shows that the installers install and open, and what Windows and macOS say on the way, so the
+# instructions people get can be kept right.
+name: Install check
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/install-check.yml
+      - scripts/install-check/**
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-11-arm, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The newest release's installer
+        shell: pwsh
+        run: gh release download --repo "$env:GITHUB_REPOSITORY" --pattern '*.exe' --dir installer
+      - name: Install it
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer/*.exe | Select-Object -First 1
+          $url = gh release view --repo "$env:GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name | endswith(".exe")) | .url'
+          ./scripts/install-check/windows.ps1 -Installer $exe.FullName -Out pictures -DownloadUrl $url
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-pictures-${{ matrix.os }}
+          path: pictures
+          retention-days: 14
+
+  mac:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, chip: arm64 }
+          - { os: macos-15, chip: arm64 }
+          - { os: macos-15-intel, chip: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The newest release's disk image
+        run: gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-${{ matrix.chip }}.dmg' --dir installer
+      - name: Install it
+        run: |
+          export DOWNLOAD_URL=$(gh release view --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.name | endswith("-${{ matrix.chip }}.dmg")) | .url')
+          bash scripts/install-check/mac.sh installer/*.dmg pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-pictures-${{ matrix.os }}
+          path: pictures
+          retention-days: 14
