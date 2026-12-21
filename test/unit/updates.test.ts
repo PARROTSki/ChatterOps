@@ -381,6 +381,28 @@ describe('Updates on Windows (electron-updater)', () => {
     t.updates.stop();
   });
 
+  it('the first check comes on time when the computer’s clock is set back meanwhile', async () => {
+    let behind = 0;
+    const t = setup({ now: () => Date.now() - behind });
+    t.updates.start();
+    behind = 2_000;
+    mock.timers.tick(FIRST_CHECK_MS);
+    await settle();
+    assert.equal(t.fake.checks, 1);
+    t.updates.stop();
+
+    // Checked by hand before then: once is enough.
+    const byHand = setup();
+    byHand.updates.start();
+    mock.timers.tick(1_000);
+    await byHand.updates.check();
+    assert.equal(byHand.fake.checks, 1);
+    mock.timers.tick(FIRST_CHECK_MS);
+    await settle();
+    assert.equal(byHand.fake.checks, 1);
+    byHand.updates.stop();
+  });
+
   it('up to date: checked again 6 hours later', async () => {
     const t = setup();
     t.updates.start();

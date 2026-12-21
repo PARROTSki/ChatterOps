@@ -86,7 +86,7 @@ export class Updates {
   start(): void {
     if (this.d.support === 'none' || this.stopped) return;
     this.startedAt = this.now();
-    this.timers.first = setTimeout(() => this.maybeCheck(), this.d.firstCheckMs ?? FIRST_CHECK_MS);
+    this.timers.first = setTimeout(() => this.firstCheck(), this.d.firstCheckMs ?? FIRST_CHECK_MS);
     this.timers.tick = setInterval(() => this.maybeCheck(), TICK_MS);
     this.timers.first.unref?.();
     this.timers.tick.unref?.();
@@ -108,6 +108,15 @@ export class Updates {
     this.s = next;
     this.d.onChange(this.state());
     this.plan();
+  }
+
+  /**
+   * The first check. Its timer has counted the wait, so the clock isn't asked again: a computer corrects its clock soon
+   * after it starts, and a second lost there would leave the first check to the timer's next look, 10 minutes later.
+   */
+  private firstCheck(): void {
+    if (this.stopped || this.lastTryAt !== null) return;
+    void this.run();
   }
 
   /** The computer woke up, or time passed: a check now if one is due. */

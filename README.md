@@ -118,5 +118,8 @@ and explains what it found.
 **GitHub Actions.** `.github/workflows/checks.yml` checks every push and pull request on Windows, macOS and Linux (type
 check, unit tests, build, the unpacked program and its self-test; Linux also runs the main process end to end).
 `.github/workflows/build.yml` builds the installers and makes the release for each version tag (Updates, above).
+`.github/workflows/install-check.yml` (Actions → Install check → Run workflow) installs the newest release on real
+Windows PCs and Macs the way a person does and takes a picture of every step: run it after a new Windows or macOS comes
+out, and put right the install instructions whose words changed.
 
 See `docs/DESIGN.md` for how the program works and `docs/API.md` for the server's API it uses.
