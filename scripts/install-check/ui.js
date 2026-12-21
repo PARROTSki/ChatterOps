@@ -1,6 +1,8 @@
 // For mac.sh: reads or presses what's on a Mac's screen (osascript -l JavaScript ui.js …), through System Events.
-//   texts <process>…            every window's words and buttons
-//   press <process> <button>…   presses the first of these buttons (or switches) that's there; answers "pressed <name>" or "none"
+//   texts <process>…             every window's words and buttons
+//   windows                      which programs have a window up
+//   press <process> <button>…    presses the first of these buttons (or switches) that's there: answers "pressed <name>"
+//                                or "none". "*words" matches a name that has the words in it.
 function safe(f) {
   try {
     const v = f();
@@ -46,6 +48,15 @@ function texts(names) {
   return out.join('\n') || '(no windows)';
 }
 
+function windows() {
+  const out = [];
+  for (const p of Application('System Events').processes()) {
+    const n = Number(safe(() => p.windows.length));
+    if (n) out.push(`${safe(() => p.name())} (${n})`);
+  }
+  return out.join(', ') || '(none)';
+}
+
 function press(process, wanted) {
   for (const w of windowsOf(process)) {
     const all = inside(w);
@@ -53,7 +64,7 @@ function press(process, wanted) {
       for (const el of all) {
         if (!/Button|CheckBox|Switch/.test(safe(() => el.role()))) continue;
         const names = [safe(() => el.name()), safe(() => el.description()), safe(() => el.title())];
-        if (!names.some((n) => n === want)) continue;
+        if (!names.some((n) => (want.startsWith('*') ? n.includes(want.slice(1)) : n === want))) continue;
         try {
           el.actions.byName('AXPress').perform();
           return `pressed ${want}`;
@@ -74,6 +85,7 @@ function press(process, wanted) {
 function run(argv) {
   const [what, ...rest] = argv;
   if (what === 'texts') return texts(rest);
+  if (what === 'windows') return windows();
   if (what === 'press') return press(rest[0], rest.slice(1));
-  return 'texts or press?';
+  return 'texts, windows or press?';
 }

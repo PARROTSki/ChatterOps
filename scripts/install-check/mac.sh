@@ -1,29 +1,35 @@
 #!/bin/bash
 # Installs ChatterOps on this Mac the way a person does (a disk image that came from the internet) and takes a picture
 # of every step: bash scripts/install-check/mac.sh <the .dmg> <folder for the pictures>. For GitHub's machines only
-# (.github/workflows/install-check.yml): it changes this Mac's settings. Every step is tried whatever happened before;
-# it fails at the end when ChatterOps didn't open.
+# (.github/workflows/install-check.yml): it changes this Mac's settings and its user's password. Every step is tried
+# whatever happened before; it fails at the end when ChatterOps didn't open.
 dmg="$1"
 out="$2"
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"
 n=0
+password="chatterops-check-$RANDOM"
+app=/Applications/ChatterOps.app
 
 shot() {
   n=$((n + 1))
-  screencapture -x "$out/$(printf %02d "$n")-$1.png" && echo "== picture $n: $1"
+  screencapture -x "$out/$(printf %02d "$n")-$1.png" && echo "== picture $n: $1 ($(date +%T))"
 }
-# At most 40 seconds: reading System Settings' window can be slow.
-ui() {
-  perl -e 'alarm 40; exec @ARGV' osascript -l JavaScript "$here/ui.js" "$@" 2>&1
+# At most 45 seconds: reading System Settings' window can be slow.
+ui() { perl -e 'alarm 45; exec @ARGV' osascript -l JavaScript "$here/ui.js" "$@" 2>&1; }
+words() { ui texts "$@" | grep -v '^  Image'; }
+# Waits (20 seconds at most) until a program shows a window with these words.
+wait_for() { for _ in $(seq 10); do ui texts "$1" | grep -q "$2" && return 0; sleep 2; done; return 1; }
+type_password() {
+  osascript -e "tell application \"System Events\" to keystroke \"$password\"" -e 'delay 0.5' -e 'tell application "System Events" to key code 36' 2>&1
 }
-words() { ui texts "$@"; }
+hide_everything() { osascript -e 'tell application "System Events" to set visible of (every process whose visible is true and name is not "Finder") to false' > /dev/null 2>&1; }
 
 sw_vers
-echo "Chip: $(uname -m) · SIP: $(csrutil status) · Gatekeeper: $(spctl --status 2>&1)"
+echo "Chip: $(uname -m) · $(csrutil status) · Gatekeeper: $(spctl --status 2>&1)"
 sudo spctl --global-enable 2>&1 || sudo spctl --master-enable 2>&1
-echo "Gatekeeper now: $(spctl --status 2>&1)"
-osascript -e 'tell application "System Events" to set visible of (every process whose visible is true and name is not "Finder") to false' 2>&1
+sudo dscl . -passwd "/Users/$USER" "$password" 2>&1 | head -2
+hide_everything
 
 # 1. The disk image, marked as Safari marks a download.
 xattr -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" "$dmg"
@@ -31,75 +37,113 @@ open "$dmg"
 for _ in $(seq 20); do [ -d /Volumes/ChatterOps ] && break; sleep 1; done
 sleep 3
 shot disk-image
-words Finder | head -30
 
-# 2. Into Applications, as dragging it does.
+# 2. Into Applications, as dragging it does (the copy keeps the mark).
 osascript -e 'tell application "Finder" to duplicate (POSIX file "/Volumes/ChatterOps/ChatterOps.app" as alias) to (POSIX file "/Applications" as alias) with replacing' 2>&1 | head -3
-[ -d /Applications/ChatterOps.app ] || ditto /Volumes/ChatterOps/ChatterOps.app /Applications/ChatterOps.app
-echo "Mark on the copy: $(xattr -p com.apple.quarantine /Applications/ChatterOps.app 2>&1)"
-xattr -p com.apple.quarantine /Applications/ChatterOps.app > /dev/null 2>&1 || xattr -r -w com.apple.quarantine "0083;$(printf '%x' "$(date +%s)");Safari;$(uuidgen)" /Applications/ChatterOps.app
-echo "Oldest macOS it runs on: $(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' /Applications/ChatterOps.app/Contents/Info.plist)"
+[ -d "$app" ] || ditto /Volumes/ChatterOps/ChatterOps.app "$app"
+echo "Mark on the copy: $(xattr -p com.apple.quarantine "$app" 2>&1)"
+echo "Oldest macOS it runs on: $(/usr/libexec/PlistBuddy -c 'Print LSMinimumSystemVersion' "$app/Contents/Info.plist")"
 osascript -e 'tell application "Finder" to close every window' 2>&1
 
 # 3. The first time it's opened: macOS stops it.
-(open /Applications/ChatterOps.app 2>&1 &)
-sleep 7
+(open "$app" 2>&1 &)
+sleep 3
+shot verifying
+wait_for CoreServicesUIAgent 'verify\|check it'
 shot first-open
 words CoreServicesUIAgent
 ui press CoreServicesUIAgent Done OK Cancel
-sleep 2
+sleep 1
 
-# 4. System Settings → Privacy & Security → Open Anyway.
+# 4. System Settings → Privacy & Security → Open Anyway, the question again, and this Mac's password.
 open 'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security'
 sleep 6
 shot privacy-security
-words "System Settings" | grep -v '^  Image' | tail -60
-echo "Open Anyway: $(ui press 'System Settings' 'Open Anyway')"
+echo "Open Anyway: $(ui press 'System Settings' '*was blocked' 'Open Anyway')"
 sleep 4
 shot open-anyway
-words CoreServicesUIAgent "System Settings" SecurityAgent | grep -v '^  Image' | head -40
+echo "Windows up: $(ui windows)"
+words CoreServicesUIAgent SecurityAgent
 echo "Confirming: $(ui press CoreServicesUIAgent 'Open Anyway' Open)"
 sleep 4
 shot password
-words SecurityAgent "System Settings" LocalAuthenticationRemoteService coreautha | grep -v '^  Image' | head -40
-
-# The password can't be typed here: what "Open Anyway" does is done by hand, then the rest goes on.
-osascript -e 'tell application "System Events" to key code 53' 2>&1
-if ! pgrep -x ChatterOps > /dev/null; then
-  sudo xattr -r -d com.apple.quarantine /Applications/ChatterOps.app 2>&1 | head -3
-  osascript -e 'tell application "System Settings" to quit' 2>&1
-  open /Applications/ChatterOps.app 2>&1
+echo "Windows up: $(ui windows)"
+words SecurityAgent coreautha LocalAuthenticationRemoteService CoreServicesUIAgent
+type_password
+for _ in $(seq 12); do pgrep -x ChatterOps > /dev/null && break; sleep 1; done
+if pgrep -x ChatterOps > /dev/null; then
+  echo "It opened after Open Anyway and the password."
+else
+  echo "It didn't open that way here: the mark is taken off by hand instead."
+  shot not-yet
+  osascript -e 'tell application "System Events" to key code 53' 2>&1
+  sudo xattr -r -d com.apple.quarantine "$app" 2>&1 | head -3
+  open "$app" 2>&1
 fi
 for _ in $(seq 25); do pgrep -x ChatterOps > /dev/null && break; sleep 1; done
+osascript -e 'tell application "System Settings" to quit' > /dev/null 2>&1
 sleep 6
 shot opened
-words ChatterOps SecurityAgent UserNotificationCenter | head -40
+echo "Windows up: $(ui windows)"
 opened=no
 pgrep -x ChatterOps > /dev/null && opened=yes
 osascript -e 'tell application "ChatterOps" to quit' 2>&1
-sleep 3
+sleep 2
 
-# 5. Screen Recording: the program's own check takes a picture of the screen, so macOS asks for it as it asks a chatter.
-(open -n /Applications/ChatterOps.app --args --self-test "--self-test-out=$out/self-test.json" 2>&1 &)
+# 5. What macOS asks a chatter: the installed program with another start script (asks.cjs), since signing in isn't
+#    possible here. Same name, icon, bundle id and Electron; signed ad hoc again, as the real one is.
+hide_everything
+work="$(mktemp -d)"
+version=$(node -p "require('$here/../../package.json').version" 2> /dev/null || echo 0.0.0)
+mkdir "$work/app" && cp "$here/asks.cjs" "$work/app/index.js"
+echo "{\"name\":\"chatterops\",\"productName\":\"ChatterOps\",\"version\":\"$version\",\"main\":\"index.js\"}" > "$work/app/package.json"
+(cd "$work" && npm init -y > /dev/null && npm install --no-audit --no-fund --silent @electron/asar 2>&1 | tail -2
+  cat > pack.mjs <<'JS'
+import { createPackage, getRawHeader } from '@electron/asar';
+import { createHash } from 'node:crypto';
+const [from, to] = process.argv.slice(2);
+await createPackage(from, to);
+console.log(createHash('sha256').update(getRawHeader(to).headerString).digest('hex'));
+JS
+  hash=$(node pack.mjs app "$app/Contents/Resources/app.asar") && echo "New start script: $hash"
+  /usr/libexec/PlistBuddy -c "Set :ElectronAsarIntegrity:Resources/app.asar:hash $hash" "$app/Contents/Info.plist")
+codesign --force --deep --sign - "$app" 2>&1 | tail -1
+(open -n "$app" --args --notify 2>&1 &)
 sleep 7
+shot notifications
+echo "Windows up: $(ui windows)"
+words NotificationCenter UserNotificationCenter | head -20
+osascript -e 'tell application "ChatterOps" to quit' > /dev/null 2>&1
+sleep 2
+(open -n "$app" 2>&1 &)
+sleep 8
 shot screen-recording-asks
-words UserNotificationCenter CoreServicesUIAgent SecurityAgent universalAccessAuthWarn NotificationCenter | head -40
-open 'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'
-sleep 6
+echo "Windows up: $(ui windows)"
+words UserNotificationCenter universalAccessAuthWarn CoreServicesUIAgent SecurityAgent | head -30
+ui press UserNotificationCenter 'Open System Settings'
+ui press universalAccessAuthWarn 'Open System Settings'
+sleep 4
 shot screen-recording-settings
-words "System Settings" | grep -v '^  Image' | tail -40
 echo "Switching it on: $(ui press 'System Settings' ChatterOps ChatterOps.app)"
 sleep 4
-shot screen-recording-switch
-words "System Settings" SecurityAgent CoreServicesUIAgent | grep -v '^  Image' | tail -40
-osascript -e 'tell application "System Settings" to quit' 2>&1
+shot screen-recording-password
+echo "Windows up: $(ui windows)"
+words SecurityAgent coreautha LocalAuthenticationRemoteService CoreServicesUIAgent
+type_password
+sleep 5
+shot screen-recording-on
+words 'System Settings' | grep -i 'quit\|later\|until\|ChatterOps'
+osascript -e 'tell application "ChatterOps" to quit' > /dev/null 2>&1
+osascript -e 'tell application "System Settings" to quit' > /dev/null 2>&1
 
-# 6. What Safari asks when a download starts.
+# 6. What Safari asks when a download starts, and where the file shows.
 if [ -n "${DOWNLOAD_URL:-}" ]; then
   open -a Safari "$DOWNLOAD_URL" 2>&1
-  sleep 9
-  shot safari-download
-  words Safari | head -30
+  sleep 8
+  shot safari-asks
+  echo "Allowing it: $(ui press Safari Allow)"
+  sleep 8
+  shot safari-downloads
 fi
 
 echo "ChatterOps opened: $opened"

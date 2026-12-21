@@ -59,6 +59,14 @@ Set-ItemProperty $explorer SmartScreenEnabled Warn
 if (-not (Test-Path $policy)) { New-Item -Force $policy | Out-Null }
 Set-ItemProperty $policy EnableSmartScreen 1 -Type DWord
 Set-ItemProperty $policy ShellSmartScreenLevel Warn
+# Windows 11's first-sign-in questions cover the screen on a fresh machine.
+Get-Process WWAHost, UserOOBEBroker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+foreach ($w in $auto::RootElement.FindAll($scope::Children, $any)) {
+  if ($w.Current.ClassName -match 'Shell_OOBEProxy|ApplicationFrameWindow') {
+    Write-Host "Closing: $($w.Current.Name) (process $($w.Current.ProcessId), $((Get-Process -Id $w.Current.ProcessId -ErrorAction SilentlyContinue).ProcessName))"
+    try { $w.GetCurrentPattern([System.Windows.Automation.WindowPattern]::Pattern).Close() } catch { Write-Host "  $_" }
+  }
+}
 (New-Object -ComObject Shell.Application).MinimizeAll()
 Start-Sleep 2
 
@@ -82,22 +90,26 @@ if (Press @('More info')) {
 foreach ($i in 1..8) { Start-Sleep -Milliseconds 1200; Shot "installing-$i"; if (Get-Process ChatterOps -ErrorAction SilentlyContinue) { break } }
 Words '*ChatterOps*'
 $opened = $false
-foreach ($i in 1..40) { if (Get-Process ChatterOps -ErrorAction SilentlyContinue | Where-Object MainWindowHandle) { $opened = $true; break }; Start-Sleep 1 }
+foreach ($i in 1..150) { if (Get-Process ChatterOps -ErrorAction SilentlyContinue | Where-Object MainWindowHandle) { $opened = $true; break }; Start-Sleep 1 }
 Start-Sleep 5
 Shot 'opened'
 Words '*ChatterOps*' 30
 Get-Process ChatterOps -ErrorAction SilentlyContinue | Stop-Process -Force
 
-# 3. What the browsers say about the download.
+# 3. What the browsers say about the download, and how to keep it.
 if ($DownloadUrl) {
-  $browsers = @{ edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
+  $browsers = [ordered]@{ edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"; chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe" }
   foreach ($b in $browsers.Keys) {
     if (-not (Test-Path $browsers[$b])) { Write-Host "no $b here"; continue }
-    Start-Process $browsers[$b] -ArgumentList '--no-first-run', '--no-default-browser-check', "--user-data-dir=$env:TEMP\$b", $DownloadUrl
-    Start-Sleep 18
-    Shot "$b-download"
-    Start-Sleep 10
-    Shot "$b-download-after"
+    Start-Process $browsers[$b] -ArgumentList '--no-first-run', '--no-default-browser-check', '--force-renderer-accessibility', "--user-data-dir=$env:TEMP\$b", $DownloadUrl
+    foreach ($i in 1..4) { Start-Sleep 4; Shot "$b-download-$i" }
+    Words '*Chrome_WidgetWin*' 90
+    if ($b -eq 'edge') {
+      if (Press @('More actions', 'More options', 'More', 'See more')) { Start-Sleep 2; Shot 'edge-more'; Words '*Chrome_WidgetWin*' 90 }
+      if (Press @('Keep')) { Start-Sleep 3; Shot 'edge-keep'; Words '*Chrome_WidgetWin*' 90 }
+      if (Press @('Show more', 'Show More')) { Start-Sleep 2; Shot 'edge-show-more' }
+      if (Press @('Keep anyway')) { Start-Sleep 3; Shot 'edge-kept'; Words '*Chrome_WidgetWin*' 60 }
+    }
     Get-Process msedge, chrome -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep 2
   }
