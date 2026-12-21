@@ -3,6 +3,7 @@
 //   windows                      which programs have a window up
 //   press <process> <button>…    presses the first of these buttons (or switches) that's there: answers "pressed <name>"
 //                                or "none". "*words" matches a name that has the words in it.
+//   switch <process> <words>     presses the switch in the same row as these words.
 function safe(f) {
   try {
     const v = f();
@@ -82,10 +83,43 @@ function press(process, wanted) {
   return 'none';
 }
 
+function middle(el) {
+  try {
+    return el.position()[1] + el.size()[1] / 2;
+  } catch (e) {
+    return NaN;
+  }
+}
+
+function pressSwitch(process, words) {
+  for (const w of windowsOf(process)) {
+    const all = inside(w);
+    const switches = all.filter((el) => /CheckBox|Switch/.test(safe(() => el.role())));
+    for (const el of all) {
+      if (safe(() => el.role()) !== 'AXStaticText' || ![safe(() => el.name()), safe(() => el.value())].includes(words)) continue;
+      const near = switches.find((s) => Math.abs(middle(s) - middle(el)) < 14);
+      if (!near) continue;
+      try {
+        near.actions.byName('AXPress').perform();
+      } catch (e) {
+        near.click();
+      }
+      return `pressed the switch next to ${words}`;
+    }
+    const named = switches.find((el) => [safe(() => el.name()), safe(() => el.description()), safe(() => el.title())].some((n) => n.includes(words)));
+    if (named) {
+      named.actions.byName('AXPress').perform();
+      return `pressed the switch named ${words}`;
+    }
+  }
+  return 'none';
+}
+
 function run(argv) {
   const [what, ...rest] = argv;
   if (what === 'texts') return texts(rest);
   if (what === 'windows') return windows();
   if (what === 'press') return press(rest[0], rest.slice(1));
-  return 'texts, windows or press?';
+  if (what === 'switch') return pressSwitch(rest[0], rest[1]);
+  return 'texts, windows, press or switch?';
 }

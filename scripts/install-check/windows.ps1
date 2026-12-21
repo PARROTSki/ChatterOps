@@ -51,6 +51,20 @@ function Press([string[]]$names) {
   return $false
 }
 
+# Presses the first thing whose name matches, or points the mouse at it (what only shows while it's pointed at).
+Add-Type -Namespace Check -Name Mouse -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr h);'
+function FindLike([string]$pattern) {
+  foreach ($e in $auto::RootElement.FindAll($scope::Descendants, $any)) { if ($e.Current.Name -match $pattern -and -not $e.Current.BoundingRectangle.IsEmpty) { return $e } }
+}
+function PointAt([string]$pattern) {
+  $e = FindLike $pattern
+  if (-not $e) { Write-Host "not there: $pattern"; return $false }
+  $r = $e.Current.BoundingRectangle
+  foreach ($step in 5..0) { [Check.Mouse]::SetCursorPos([int]($r.X + $r.Width / 2 + $step * 3), [int]($r.Y + $r.Height / 2)) | Out-Null; Start-Sleep -Milliseconds 60 }
+  Write-Host "pointing at: $($e.Current.Name)"
+  return $true
+}
+
 Get-CimInstance Win32_OperatingSystem | Select-Object Caption, Version, OSArchitecture | Format-List
 $explorer = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer'
 $policy = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
@@ -90,7 +104,22 @@ if (Press @('More info')) {
 foreach ($i in 1..8) { Start-Sleep -Milliseconds 1200; Shot "installing-$i"; if (Get-Process ChatterOps -ErrorAction SilentlyContinue) { break } }
 Words '*ChatterOps*'
 $opened = $false
-foreach ($i in 1..150) { if (Get-Process ChatterOps -ErrorAction SilentlyContinue | Where-Object MainWindowHandle) { $opened = $true; break }; Start-Sleep 1 }
+$started = Get-Date
+$folder = "$env:LOCALAPPDATA\Programs\chatterops"
+foreach ($i in 1..100) {
+  if (Get-Process ChatterOps -ErrorAction SilentlyContinue | Where-Object MainWindowHandle) { $opened = $true; break }
+  if ($i % 5 -eq 0) {
+    $mb = [math]::Round(((Get-ChildItem $folder, "$env:TEMP\ns*" -Recurse -File -ErrorAction SilentlyContinue | Measure-Object Length -Sum).Sum) / 1MB)
+    Write-Host "$([int]((Get-Date) - $started).TotalSeconds) s: $mb MB unpacked, installer running: $([bool](Get-Process ChatterOps-Setup* -ErrorAction SilentlyContinue))"
+  }
+  if ($i -eq 8) {
+    Get-Process ChatterOps-Setup* -ErrorAction SilentlyContinue | Where-Object MainWindowHandle | ForEach-Object { [Check.Mouse]::SetForegroundWindow($_.MainWindowHandle) | Out-Null }
+    Start-Sleep 1
+    Shot 'still-installing'
+  }
+  Start-Sleep 4
+}
+Write-Host "Opened: $opened, $([int]((Get-Date) - $started).TotalSeconds) s after the last picture"
 Start-Sleep 5
 Shot 'opened'
 Words '*ChatterOps*' 30
@@ -104,8 +133,9 @@ if ($DownloadUrl) {
     Start-Process $browsers[$b] -ArgumentList '--no-first-run', '--no-default-browser-check', '--force-renderer-accessibility', "--user-data-dir=$env:TEMP\$b", $DownloadUrl
     foreach ($i in 1..4) { Start-Sleep 4; Shot "$b-download-$i" }
     Words '*Chrome_WidgetWin*' 90
-    if ($b -eq 'edge') {
-      if (Press @('More actions', 'More options', 'More', 'See more')) { Start-Sleep 2; Shot 'edge-more'; Words '*Chrome_WidgetWin*' 90 }
+    if ($b -eq 'edge' -and (PointAt 'commonly downloaded')) {
+      Start-Sleep 2; Shot 'edge-pointed-at'; Words '*Chrome_WidgetWin*' 90
+      if (Press @('More actions', 'More actions for this download', 'More')) { Start-Sleep 2; Shot 'edge-more'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Keep')) { Start-Sleep 3; Shot 'edge-keep'; Words '*Chrome_WidgetWin*' 90 }
       if (Press @('Show more', 'Show More')) { Start-Sleep 2; Shot 'edge-show-more' }
       if (Press @('Keep anyway')) { Start-Sleep 3; Shot 'edge-kept'; Words '*Chrome_WidgetWin*' 60 }
