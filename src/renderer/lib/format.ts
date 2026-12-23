@@ -49,6 +49,11 @@ export function minutesText(minutes: number): string {
   return m % 60 ? `${h} h ${m % 60} min` : `${h} h`;
 }
 
+/** "20-minute break": a break by its whole length, from its start to its planned end. */
+export function breakName(start: string, plannedEnd: string): string {
+  return `${Math.round((Date.parse(plannedEnd) - Date.parse(start)) / 60_000)}-minute break`;
+}
+
 /** "82%" (null = "—"). */
 export function percent(value: number | null | undefined): string {
   return value === null || value === undefined || !Number.isFinite(value) ? '—' : `${Math.round(value)}%`;

@@ -2,7 +2,7 @@
   Settings (docs/DESIGN.md "Settings"): the monitoring rules for everyone, in cards (Monitoring, Breaks, Team coverage,
   Automatic clock-out, Screenshots (on or off, how often, how long they're kept and the space they use), Chatter
   warnings). Each field says its range and what it does; changes wait in a bar at the bottom until saved (PUT /settings:
-  only the fields changed). Admins see them read-only.
+  only the fields changed). Admins change the breaks and see the rest read-only.
 */
 import clsx from 'clsx';
 import {
@@ -32,8 +32,10 @@ import type { PageProps } from './routes';
 type NumberKey =
   | 'inactiveMinutes'
   | 'shotEveryMinutes'
-  | 'breakMinutes'
-  | 'breaksPerShift'
+  | 'longBreakMinutes'
+  | 'longBreaksPerShift'
+  | 'shortBreakMinutes'
+  | 'shortBreaksPerShift'
   | 'idleSeconds'
   | 'coverMinutes'
   | 'offlineClockOutMinutes'
@@ -81,20 +83,33 @@ const NUMBERS: Record<NumberKey, NumberSpec> = {
       return s ? `${m} min ${s} sec` : minutesText(m);
     },
   },
-  breakMinutes: {
-    label: 'A break lasts',
-    hint: 'A break ends by itself after this long.',
+  longBreakMinutes: {
+    label: 'A long break lasts',
+    hint: 'It ends by itself after this long.',
     unit: 'min',
-    min: 5,
+    min: 1,
     max: 60,
   },
-  breaksPerShift: {
-    label: 'Breaks per shift',
-    hint: 'How many breaks a chatter may take in one shift. 0 means no limit.',
+  longBreaksPerShift: {
+    label: 'Long breaks per shift',
+    hint: 'How many a chatter may take in one shift. 0 means none.',
     unit: 'breaks',
     min: 0,
     max: 10,
-    also: (n) => (n === 0 ? 'no limit' : null),
+  },
+  shortBreakMinutes: {
+    label: 'A short break lasts',
+    hint: 'It ends by itself after this long.',
+    unit: 'min',
+    min: 1,
+    max: 60,
+  },
+  shortBreaksPerShift: {
+    label: 'Short breaks per shift',
+    hint: 'How many a chatter may take in one shift. 0 means none.',
+    unit: 'breaks',
+    min: 0,
+    max: 10,
   },
   coverMinutes: {
     label: 'Alert after',
@@ -136,6 +151,9 @@ const NUMBERS: Record<NumberKey, NumberSpec> = {
   },
 };
 
+/** What every admin can change (the rest is the Head Admin's). */
+const FOR_ADMINS: readonly NumberKey[] = ['longBreakMinutes', 'longBreaksPerShift', 'shortBreakMinutes', 'shortBreaksPerShift'];
+
 /** "Screenshot every" must be a whole number from 1 to 60. */
 function problemWith(key: NumberKey, text: string): string | null {
   const spec = NUMBERS[key];
@@ -163,6 +181,7 @@ export function Settings(_: PageProps) {
 
   const saved = data?.settings ?? null;
   const canEdit = data?.canEdit ?? false;
+  const canEditBreaks = data?.canEditBreaks ?? false;
 
   // What changed, what's wrong.
   const { changes, problems, changed } = useMemo(() => {
@@ -243,7 +262,7 @@ export function Settings(_: PageProps) {
       value={numberValue(key)}
       changed={changed.has(key)}
       error={showProblems ? problems[key] : undefined}
-      disabled={!canEdit || saving}
+      disabled={!(canEdit || (canEditBreaks && FOR_ADMINS.includes(key))) || saving}
       onChange={(text) => setNumber(key, text)}
       extra={extra}
     />
@@ -267,8 +286,8 @@ export function Settings(_: PageProps) {
       {data && saved ? (
         <>
           {!canEdit ? (
-            <Notice tone="neutral" icon={Lock} title="Only the Head Admin can change these." className="mb-5">
-              You can see the rules everyone works by. Ask the Head Admin when something should change.
+            <Notice tone="neutral" icon={Lock} title="You can change the breaks. Only the Head Admin can change the rest." className="mb-5">
+              You can see every rule everyone works by. Ask the Head Admin when another one should change.
             </Notice>
           ) : null}
 
@@ -314,9 +333,11 @@ export function Settings(_: PageProps) {
               />
             </Section>
 
-            <Section icon={Coffee} title="Breaks" subtitle="Breaks don’t count against chatters.">
-              {field('breakMinutes')}
-              {field('breaksPerShift')}
+            <Section icon={Coffee} title="Breaks" subtitle="Long and short ones. They don’t count against chatters.">
+              {field('longBreakMinutes')}
+              {field('longBreaksPerShift')}
+              {field('shortBreakMinutes')}
+              {field('shortBreaksPerShift')}
             </Section>
 
             <Section
@@ -653,7 +674,7 @@ function SaveBar({
 function SettingsSkeleton() {
   return (
     <div aria-busy="true" aria-label="Loading" className="gap-4 @min-[1000px]:columns-2">
-      {[4, 2, 1, 1, 3, 1].map((rows, i) => (
+      {[4, 4, 1, 1, 3, 1].map((rows, i) => (
         <div key={i} className="card mb-4 break-inside-avoid p-5">
           <div className="mb-4 flex items-center gap-3">
             <Skeleton className="size-8" rounded="rounded-lg" />

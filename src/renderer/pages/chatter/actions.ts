@@ -2,7 +2,7 @@
   A chatter's buttons (clock in / out, breaks, take over): each goes through the main process, which also restarts or
   stops the monitoring. The answer updates the window at once; the monitoring state is read again right after.
 */
-import type { ChatterState } from '../../../shared/api';
+import type { BreakKind, ChatterState } from '../../../shared/api';
 import type { ApiResult } from '../../../shared/bridge';
 import { bridge } from '../../lib/bridge';
 import { failText } from '../../lib/api';
@@ -24,6 +24,6 @@ export async function chatterAction(action: () => Promise<ApiResult<ChatterState
 
 export const clockIn = () => chatterAction(() => bridge().monitor.clockIn());
 export const clockOut = () => chatterAction(() => bridge().monitor.clockOut());
-export const startBreak = () => chatterAction(() => bridge().monitor.startBreak());
+export const startBreak = (kind: BreakKind) => chatterAction(() => bridge().monitor.startBreak(kind));
 export const endBreak = () => chatterAction(() => bridge().monitor.endBreak());
 export const takeOver = () => chatterAction(() => bridge().monitor.takeOver());

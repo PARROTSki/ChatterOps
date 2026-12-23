@@ -9,7 +9,7 @@ import { IPC, type ApiResult, type MonitorState, type Prefs, type ScreenAccess, 
 import type { AlertsWatcher } from './alerts';
 import type { ChatterAction, Monitor } from './monitor/monitor';
 import type { Session } from './session';
-import { checkAlertId, checkApiCall, checkCopyText, checkExternalUrl, checkNothing, checkPrefsPatch, checkSignIn } from './validate';
+import { checkAlertId, checkApiCall, checkBreakKind, checkCopyText, checkExternalUrl, checkNothing, checkPrefsPatch, checkSignIn } from './validate';
 
 export interface IpcDeps {
   session: Session;
@@ -93,7 +93,12 @@ export function registerIpc(d: IpcDeps): void {
   handle(IPC.monitorState, (): MonitorState => d.monitor.state());
   handle(IPC.clockIn, () => safe(() => d.monitor.clockIn()));
   handle(IPC.clockOut, () => safe(() => d.monitor.clockOut()));
-  handle(IPC.startBreak, () => safe(() => d.monitor.startBreak()));
+  handle(IPC.startBreak, (kind: unknown) =>
+    safe(async () => {
+      const checked = checkBreakKind(kind);
+      return checked.ok ? d.monitor.startBreak(checked.value) : failure<ChatterState>(checked.error);
+    }),
+  );
   handle(IPC.endBreak, () => safe(() => d.monitor.endBreak()));
   handle(IPC.takeOver, () => safe(() => d.monitor.takeOver()));
   handle(IPC.requestScreenAccess, () => d.requestScreenAccess());

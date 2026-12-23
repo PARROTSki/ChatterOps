@@ -5,6 +5,7 @@ import {
   checkAlertId,
   checkApiCall,
   checkApiPath,
+  checkBreakKind,
   checkCopyText,
   checkExternalUrl,
   checkNothing,
@@ -110,7 +111,7 @@ describe('the website’s address', () => {
   });
 });
 
-describe('preferences, alerts, links, copying', () => {
+describe('preferences, alerts, breaks, links, copying', () => {
   it('prefs: only known switches with the right kind of value', () => {
     assert.deepEqual(ok(checkPrefsPatch({ theme: 'dark', notifications: false })), { theme: 'dark', notifications: false });
     for (const bad of [null, [], 'dark', { theme: 'purple' }, { openAtLogin: 'yes' }, { admin: true }]) assert.equal(checkPrefsPatch(bad).ok, false);
@@ -119,6 +120,10 @@ describe('preferences, alerts, links, copying', () => {
     assert.equal(ok(checkAlertId(0)), 0);
     assert.equal(ok(checkAlertId(4012)), 4012);
     for (const bad of [-1, 1.5, '3', NaN, 2 ** 53]) assert.equal(checkAlertId(bad).ok, false, String(bad));
+  });
+  it('a break is the long one or a short one', () => {
+    for (const kind of ['long', 'short']) assert.equal(ok(checkBreakKind(kind)), kind);
+    for (const bad of [undefined, null, '', 'Long', 'lunch', 20, ['long']]) assert.equal(checkBreakKind(bad).ok, false, String(bad));
   });
   it('only web addresses open in the browser', () => {
     assert.equal(ok(checkExternalUrl('https://chatterops.example.com/help')), 'https://chatterops.example.com/help');

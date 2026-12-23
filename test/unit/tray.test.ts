@@ -5,7 +5,7 @@ import type { ChatterShift, ChatterState, Me, PublicSettings } from '../../src/s
 import type { MonitorState, SessionInfo, UpdateState } from '../../src/shared/bridge';
 import { trayUpdateItem, trayView } from '../../src/main/tray';
 
-const settings = { breakMinutes: 15 } as PublicSettings;
+const settings = {} as PublicSettings;
 const me = (role: Me['role'], extra: Partial<Me> = {}): Me => ({
   id: 2,
   username: 'mia',
@@ -24,7 +24,10 @@ const shift = (extra: Partial<ChatterShift> = {}): ChatterShift => ({
   minutes: 134,
   breaks: [],
   onBreak: null,
-  breaksLeft: 1,
+  breakChoices: [
+    { kind: 'long', minutes: 20, perShift: 1, left: 1 },
+    { kind: 'short', minutes: 5, perShift: 2, left: 2 },
+  ],
   status: 'chatting',
   statusAt: null,
   app: null,
@@ -66,14 +69,20 @@ describe('trayView', () => {
   it('a chatter clocked in: for how long, and the buttons', () => {
     const v = trayView(session(me('chatter')), monitor(shift()), 0, now);
     assert.equal(v.status, 'Clocked in · 2h 14m');
-    assert.deepEqual([v.clockedIn, v.onBreak, v.canBreak, v.canClockIn], [true, false, true, false]);
-    assert.equal(trayView(session(me('chatter')), monitor(shift({ breaksLeft: 0 })), 0, now).canBreak, false);
-    assert.equal(trayView(session(me('chatter')), monitor(shift({ breaksLeft: null })), 0, now).canBreak, true);
+    assert.deepEqual([v.clockedIn, v.onBreak, v.canClockIn], [true, false, false]);
+    assert.deepEqual(v.breaks, [
+      { kind: 'long', label: 'Take a break: 20 min (1 left)', enabled: true },
+      { kind: 'short', label: 'Take a break: 5 min (2 left)', enabled: true },
+    ]);
+    // None left of the only kind the shift has; no breaks at all.
+    const used = trayView(session(me('chatter')), monitor(shift({ breakChoices: [{ kind: 'short', minutes: 5, perShift: 2, left: 0 }] })), 0, now);
+    assert.deepEqual(used.breaks, [{ kind: 'short', label: 'Take a break: 5 min (none left)', enabled: false }]);
+    assert.deepEqual(trayView(session(me('chatter')), monitor(shift({ breakChoices: [] })), 0, now).breaks, []);
   });
   it('on a break: until when', () => {
-    const v = trayView(session(me('chatter')), monitor(shift({ onBreak: { id: 1, since: '2026-12-11T06:30:00.000Z', until: '2026-12-11T06:45:00.000Z' } })), 0, now);
-    assert.equal(v.status, 'On break until 2:45 PM');
-    assert.deepEqual([v.clockedIn, v.onBreak], [true, true]);
+    const v = trayView(session(me('chatter')), monitor(shift({ onBreak: { id: 1, since: '2026-12-11T06:30:00.000Z', until: '2026-12-11T06:50:00.000Z' } })), 0, now);
+    assert.equal(v.status, 'On break until 2:50 PM');
+    assert.deepEqual([v.clockedIn, v.onBreak, v.breaks], [true, true, []]);
   });
   it('the shift runs on another computer: no buttons', () => {
     const v = trayView(session(me('chatter')), monitor(shift({ thisDevice: false })), 0, now);

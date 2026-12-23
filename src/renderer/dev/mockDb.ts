@@ -11,6 +11,8 @@ import type {
   AppRule,
   AppView,
   AppsBoard,
+  BreakChoice,
+  BreakKind,
   BreakView,
   Breakdown,
   ChatterShift,
@@ -120,6 +122,7 @@ export interface MockSegment {
 
 export interface MockBreak {
   id: number;
+  kind: BreakKind;
   start: number;
   end: number | null;
   plannedEnd: number;
@@ -199,10 +202,10 @@ const minutes = (ms: number) => Math.max(0, Math.floor(ms / MIN));
 interface Scene {
   /** Minutes since clock-in. */
   inAgo: number;
-  /** Finished breaks: [minutes after clock-in, length]. */
-  breaks?: [number, number][];
+  /** Finished breaks: [kind, minutes after clock-in, length]. */
+  breaks?: [BreakKind, number, number][];
   /** A break going on, started this many minutes ago. */
-  onBreak?: number;
+  onBreak?: [BreakKind, number];
   /** The latest stretches, oldest first, ending now: e.g. YouTube for 12 minutes. */
   tail?: { state: ActivityState; front?: FrontKey | null; minutes: number }[];
   /** A long quiet stretch earlier in the shift (makes a violation): [minutes after clock-in, length, what]. */
@@ -238,11 +241,11 @@ export const MOCK_PASSWORD = 'password';
 function miaScene(scenario: ChatterScenario): Scene | null {
   switch (scenario) {
     case 'working':
-      return { inAgo: 134.55, breaks: [[62, 15]], tail: [{ state: 'chatting', minutes: 7 }] };
+      return { inAgo: 134.55, breaks: [['short', 62, 5]], tail: [{ state: 'chatting', minutes: 7 }] };
     case 'warning':
-      return { inAgo: 152, breaks: [[48, 15]], tail: [{ state: 'other', front: 'youtube', minutes: 6 }, { state: 'idle', minutes: 20 }] };
+      return { inAgo: 152, breaks: [['long', 48, 20]], tail: [{ state: 'other', front: 'youtube', minutes: 6 }, { state: 'idle', minutes: 20 }] };
     case 'break':
-      return { inAgo: 163, breaks: [[44, 15]], onBreak: 2.25 };
+      return { inAgo: 163, breaks: [['short', 44, 5]], onBreak: ['long', 2.25] };
     case 'other-device':
       return { inAgo: 96, tail: [{ state: 'chatting', minutes: 3 }], device: 'DESKTOP-4KQ2 (Windows)', thisDevice: false };
     case 'offline':
@@ -263,7 +266,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       distractions: ['messenger', 'spotify'],
       second: 'spotify',
       screens: 2,
-      scene: { inAgo: 221, breaks: [[70, 15], [160, 14]], tail: [{ state: 'chatting', minutes: 11 }] },
+      scene: { inAgo: 221, breaks: [['long', 70, 20], ['short', 160, 4]], tail: [{ state: 'chatting', minutes: 11 }] },
     },
     {
       username: 'andrea',
@@ -272,7 +275,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       tool: 'onlyfansChrome',
       distractions: ['youtube', 'netflix'],
       second: 'sheets',
-      scene: { inAgo: 112, breaks: [[30, 15]], quiet: [52, 34, 'youtube'], tail: [{ state: 'other', front: 'youtube', minutes: 12 }] },
+      scene: { inAgo: 112, breaks: [['short', 30, 5]], quiet: [52, 34, 'youtube'], tail: [{ state: 'other', front: 'youtube', minutes: 12 }] },
     },
     {
       username: 'kyla',
@@ -281,7 +284,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       tool: 'flirtflow',
       distractions: ['facebook', 'sheets'],
       second: 'notion',
-      scene: { inAgo: 241, breaks: [[90, 15]], tail: [{ state: 'chatting', minutes: 9 }, { state: 'offline', minutes: 12 }] },
+      scene: { inAgo: 241, breaks: [['short', 40, 5], ['long', 90, 20]], tail: [{ state: 'chatting', minutes: 9 }, { state: 'offline', minutes: 12 }] },
     },
     {
       username: 'nico',
@@ -290,7 +293,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       tool: 'fanvueChrome',
       distractions: ['facebook', 'spotify'],
       second: 'sheets',
-      scene: { inAgo: 199, breaks: [[66, 15], [140, 15]], tail: [{ state: 'chatting', minutes: 5 }, { state: 'locked', minutes: 4 }] },
+      scene: { inAgo: 199, breaks: [['long', 66, 18], ['short', 140, 5]], tail: [{ state: 'chatting', minutes: 5 }, { state: 'locked', minutes: 4 }] },
     },
     {
       username: 'carlo',
@@ -300,7 +303,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       distractions: ['facebook', 'netflix'],
       second: 'sheets',
       screens: 2,
-      scene: { inAgo: 151, breaks: [[58, 15]], tail: [{ state: 'other', front: 'facebook', minutes: 5 }, { state: 'idle', minutes: 22 }] },
+      scene: { inAgo: 151, breaks: [['long', 58, 20]], tail: [{ state: 'other', front: 'facebook', minutes: 5 }, { state: 'idle', minutes: 22 }] },
     },
     {
       username: 'paolo',
@@ -309,7 +312,7 @@ function people(scenario: ChatterScenario): PersonSeed[] {
       tool: 'telegram',
       distractions: ['youtube'],
       second: 'notion',
-      scene: { inAgo: 186, breaks: [[75, 15]], onBreak: 6 },
+      scene: { inAgo: 186, breaks: [['short', 75, 5]], onBreak: ['long', 6] },
     },
     {
       username: 'bea',
@@ -378,8 +381,10 @@ export class MockDb {
     // On here, so the pretend data shows screenshots (the server starts with them off).
     screenshots: true,
     shotEveryMinutes: 5,
-    breakMinutes: 15,
-    breaksPerShift: 2,
+    longBreakMinutes: 20,
+    longBreaksPerShift: 1,
+    shortBreakMinutes: 5,
+    shortBreaksPerShift: 2,
     idleSeconds: 180,
     unlistedCounts: 'chatting',
     requireScreenChange: true,
@@ -650,11 +655,15 @@ export class MockDb {
     const r = this.rand;
     let segs = this.baseSegments(user, start, end);
     const breaks: MockBreak[] = [];
-    const breakCount = r() < 0.15 ? 1 : 2;
-    for (let i = 0; i < breakCount; i++) {
-      const at = start + (end - start) * (i === 0 ? 0.3 + r() * 0.1 : 0.62 + r() * 0.1);
-      const length = (13 + r() * 3) * MIN;
-      breaks.push({ id: this.nextIds.break++, start: at, end: at + length, plannedEnd: at + 15 * MIN, endedBy: length >= 15 * MIN ? 'auto' : 'chatter' });
+    // The long break, and one or both of the short ones around it.
+    const taken: [BreakKind, number][] = [['long', 0.45 + r() * 0.1], ['short', 0.72 + r() * 0.1]];
+    if (r() < 0.6) taken.unshift(['short', 0.25 + r() * 0.08]);
+    for (const [kind, share] of taken) {
+      const at = start + (end - start) * share;
+      // Ended by itself, or back a little early.
+      const planned = this.breakLength(kind);
+      const length = planned * (r() < 0.5 ? 1 : 0.7 + r() * 0.25);
+      breaks.push({ id: this.nextIds.break++, kind, start: at, end: at + length, plannedEnd: at + planned, endedBy: length >= planned ? 'auto' : 'chatter' });
       segs = this.paint(segs, { from: at, to: at + length, state: 'break', front: null });
     }
     // Sometimes a long stretch of not chatting (a violation), or the app not reporting for a while.
@@ -687,15 +696,16 @@ export class MockDb {
   private openShift(user: MockUser, clockIn: number, scene: Scene, now: number): MockShift {
     const tail = scene.tail ?? [];
     const tailMinutes = tail.reduce((sum, t) => sum + t.minutes, 0);
-    const breakStart = scene.onBreak !== undefined ? now - scene.onBreak * MIN : null;
+    const breakStart = scene.onBreak ? now - scene.onBreak[1] * MIN : null;
     const historyEnd = breakStart ?? now - tailMinutes * MIN;
     let segs = this.baseSegments(user, clockIn, historyEnd);
     // Chatting just before the latest stretch, so "not chatting" counts from there.
     segs = this.paint(segs, { from: Math.max(clockIn, historyEnd - 4 * MIN), to: historyEnd, state: 'chatting', front: user.tool });
     const breaks: MockBreak[] = [];
-    for (const [offset, length] of scene.breaks ?? []) {
+    for (const [kind, offset, length] of scene.breaks ?? []) {
       const at = clockIn + offset * MIN;
-      breaks.push({ id: this.nextIds.break++, start: at, end: at + length * MIN, plannedEnd: at + 15 * MIN, endedBy: length >= 15 ? 'auto' : 'chatter' });
+      const planned = this.breakLength(kind);
+      breaks.push({ id: this.nextIds.break++, kind, start: at, end: at + length * MIN, plannedEnd: at + planned, endedBy: length * MIN >= planned ? 'auto' : 'chatter' });
       segs = this.paint(segs, { from: at, to: at + length * MIN, state: 'break', front: null });
     }
     if (scene.quiet) {
@@ -706,8 +716,9 @@ export class MockDb {
       segs = this.paint(segs, { from: at + length * MIN, to: at + (length + 3) * MIN, state: 'chatting', front: user.tool });
     }
     segs = this.merge(segs);
-    if (breakStart !== null) {
-      breaks.push({ id: this.nextIds.break++, start: breakStart, end: null, plannedEnd: breakStart + this.settings.breakMinutes * MIN, endedBy: null });
+    if (scene.onBreak && breakStart !== null) {
+      const [kind] = scene.onBreak;
+      breaks.push({ id: this.nextIds.break++, kind, start: breakStart, end: null, plannedEnd: breakStart + this.breakLength(kind), endedBy: null });
       segs.push({ from: breakStart, to: null, state: 'break', front: null });
     } else {
       let t = historyEnd;
@@ -901,8 +912,10 @@ export class MockDb {
       inactiveMinutes: s.inactiveMinutes,
       screenshots: s.screenshots,
       shotEveryMinutes: s.shotEveryMinutes,
-      breakMinutes: s.breakMinutes,
-      breaksPerShift: s.breaksPerShift,
+      longBreakMinutes: s.longBreakMinutes,
+      longBreaksPerShift: s.longBreaksPerShift,
+      shortBreakMinutes: s.shortBreakMinutes,
+      shortBreaksPerShift: s.shortBreaksPerShift,
       idleSeconds: s.idleSeconds,
       unlistedCounts: s.unlistedCounts,
       requireScreenChange: s.requireScreenChange,
@@ -970,9 +983,27 @@ export class MockDb {
     };
   }
 
+  private breakLength(kind: BreakKind): number {
+    return (kind === 'long' ? this.settings.longBreakMinutes : this.settings.shortBreakMinutes) * MIN;
+  }
+
+  /** The breaks a shift has, the long one first, and how many of each are left. */
+  breakChoices(shift: MockShift): BreakChoice[] {
+    const perShift = { long: this.settings.longBreaksPerShift, short: this.settings.shortBreaksPerShift };
+    return (['long', 'short'] as const)
+      .filter((kind) => perShift[kind] > 0)
+      .map((kind) => ({
+        kind,
+        minutes: this.breakLength(kind) / MIN,
+        perShift: perShift[kind],
+        left: Math.max(0, perShift[kind] - shift.breaks.filter((b) => b.kind === kind).length),
+      }));
+  }
+
   breakView(b: MockBreak, now: number): BreakView {
     return {
       id: b.id,
+      kind: b.kind,
       start: iso(b.start),
       end: b.end ? iso(b.end) : null,
       plannedEnd: iso(b.plannedEnd),
@@ -1098,7 +1129,6 @@ export class MockDb {
 
   chatterShift(shift: MockShift, now: number): ChatterShift {
     const live = this.liveShift(shift, now);
-    const limit = this.settings.breaksPerShift;
     return {
       id: shift.id,
       clockIn: live.clockIn,
@@ -1108,7 +1138,7 @@ export class MockDb {
         const b = shift.breaks.find((x) => x.end === null);
         return b ? { id: b.id, since: iso(b.start), until: iso(b.plannedEnd) } : null;
       })(),
-      breaksLeft: limit ? Math.max(0, limit - shift.breaks.length) : null,
+      breakChoices: this.breakChoices(shift),
       status: live.status,
       statusAt: live.statusAt,
       app: live.app,
@@ -1424,8 +1454,8 @@ export class MockDb {
     shift.captureAskedAt = null;
   }
 
-  startBreak(shift: MockShift, now = Date.now()): MockBreak {
-    const b: MockBreak = { id: this.nextIds.break++, start: now, end: null, plannedEnd: now + this.settings.breakMinutes * MIN, endedBy: null };
+  startBreak(shift: MockShift, kind: BreakKind, now = Date.now()): MockBreak {
+    const b: MockBreak = { id: this.nextIds.break++, kind, start: now, end: null, plannedEnd: now + this.breakLength(kind), endedBy: null };
     shift.breaks.push(b);
     const last = shift.segments[shift.segments.length - 1];
     if (last && last.to === null) last.to = now;

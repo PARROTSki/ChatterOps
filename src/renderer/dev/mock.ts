@@ -186,7 +186,7 @@ export function createMockBridge(): ChatterOpsBridge {
   }
 
   /** A chatter's button (the monitoring follows the answer: afterApi). */
-  const chatterCall = (path: string) => call<ChatterState>('POST', path);
+  const chatterCall = (path: string, body?: unknown) => call<ChatterState>('POST', path, body);
 
   // ---- Time passing (the main process's rounds) ----
   let lastMonitorEvent = 0;
@@ -270,7 +270,7 @@ export function createMockBridge(): ChatterOpsBridge {
       },
       clockIn: () => chatterCall('/my/clock-in'),
       clockOut: () => chatterCall('/my/clock-out'),
-      startBreak: () => chatterCall('/my/break'),
+      startBreak: (kind) => chatterCall('/my/break', { kind }),
       endBreak: () => chatterCall('/my/break/end'),
       takeOver: () => chatterCall('/my/take-over'),
       async requestScreenAccess() {

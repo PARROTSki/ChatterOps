@@ -1,6 +1,6 @@
 import { Camera, CircleAlert, Coffee, LogOut, MessagesSquare, TriangleAlert } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { ActivityState, ChatterState } from '../../../shared/api';
+import type { ActivityState, BreakKind, ChatterState } from '../../../shared/api';
 import type { MonitorState } from '../../../shared/bridge';
 import { shotsOn } from '../../../shared/settings';
 import { Button, ConfirmDialog, ProgressBar, StatusPill, Stopwatch, notChattingTone } from '../../components';
@@ -29,7 +29,7 @@ function notChattingReason(status: ActivityState, app: string | null): string | 
 export function ClockedIn({ state, monitor }: { state: ChatterState; monitor: MonitorState }) {
   const shift = state.shift!;
   const { settings } = state;
-  const [busy, setBusy] = useState<'break' | null>(null);
+  const [busy, setBusy] = useState<BreakKind | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmOut, setConfirmOut] = useState(false);
 
@@ -37,22 +37,20 @@ export function ClockedIn({ state, monitor }: { state: ChatterState; monitor: Mo
   const notChatting = shift.notChattingMinutes;
   const chatting = shift.status === 'chatting';
   const warn = settings.warnChatters && notChatting >= limit - 5;
-  const taken = shift.breaks.length;
-  const noBreaksLeft = shift.breaksLeft === 0;
   const lastShot = monitor.lastShotAt ?? shift.lastShotAt;
   const reason = chatting ? null : notChattingReason(shift.status, shift.app);
 
-  const onBreak = async () => {
-    setBusy('break');
+  const takeBreak = async (kind: BreakKind) => {
+    setBusy(kind);
     setError(null);
-    setError(await startBreak());
+    setError(await startBreak(kind));
     setBusy(null);
   };
 
   return (
     <div className="flex min-h-full flex-col px-6 pt-5 pb-4">
       {/* Centered when there's room; scrolls when the warning makes it taller than the window. */}
-      <div className="my-auto flex flex-col gap-3.5">
+      <div className="my-auto flex flex-col gap-3">
         <section className="text-center" aria-label="Your shift">
           <p className="text-[13px] text-text-2">Clocked in at {clock(shift.clockIn)}</p>
           <Stopwatch since={shift.clockIn} className="mt-1 block text-[44px] leading-none font-semibold tracking-tight text-text tabular-nums" />
@@ -96,15 +94,26 @@ export function ClockedIn({ state, monitor }: { state: ChatterState; monitor: Mo
         ) : null}
 
         <section aria-label="Actions">
-          <div className="flex gap-2.5">
-            <Button icon={Coffee} onClick={onBreak} loading={busy === 'break'} disabled={noBreaksLeft} className="h-11 flex-1">
-              Take a {settings.breakMinutes}-minute break
-            </Button>
-            <Button variant="danger-outline" icon={LogOut} onClick={() => setConfirmOut(true)} className="h-11">
+          <div className="flex flex-wrap gap-2.5">
+            {shift.breakChoices.map((c) => (
+              <Button
+                key={c.kind}
+                icon={Coffee}
+                onClick={() => void takeBreak(c.kind)}
+                loading={busy === c.kind}
+                disabled={!c.left || busy !== null}
+                className="h-12 flex-1"
+              >
+                <span className="flex flex-col items-start leading-tight">
+                  {c.minutes}-minute break
+                  <span className="text-xs font-normal text-text-2">{c.left ? `${c.left} left` : 'None left'}</span>
+                </span>
+              </Button>
+            ))}
+            <Button variant="danger-outline" icon={LogOut} onClick={() => setConfirmOut(true)} className="h-10 basis-full">
               Clock out
             </Button>
           </div>
-          {noBreaksLeft ? <p className="mt-2 text-center text-xs text-text-3">No breaks left this shift.</p> : null}
           {error ? (
             <p role="alert" className="mt-2 flex items-start gap-2 text-[13px] leading-snug text-danger-ink">
               <CircleAlert size={16} aria-hidden className="mt-px shrink-0" />
@@ -114,9 +123,6 @@ export function ClockedIn({ state, monitor }: { state: ChatterState; monitor: Mo
         </section>
 
         <dl className="card divide-y divide-border px-4">
-          <Row icon={<Coffee size={15} aria-hidden />} label="Breaks">
-            {count(taken, 'taken', 'taken')} · {shift.breaksLeft === null ? 'no limit' : `${shift.breaksLeft} left`}
-          </Row>
           {shotsOn(settings) ? (
             <Row icon={<Camera size={15} aria-hidden />} label="Last screenshot">
               {lastShot ? clock(lastShot) : 'Not yet'}

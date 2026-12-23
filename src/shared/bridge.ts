@@ -3,7 +3,7 @@
   process sends it. The window never talks to the network itself: every request goes through the main process, which
   adds the sign-in token (src/main/api.ts).
 */
-import type { AlertView, ChatterState, Me, PublicSettings, Role } from './api';
+import type { AlertView, BreakKind, ChatterState, Me, PublicSettings, Role } from './api';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -121,7 +121,8 @@ export interface ChatterOpsBridge {
     state(): Promise<MonitorState>;
     clockIn(): Promise<ApiResult<ChatterState>>;
     clockOut(): Promise<ApiResult<ChatterState>>;
-    startBreak(): Promise<ApiResult<ChatterState>>;
+    /** The long break or a short one. */
+    startBreak(kind: BreakKind): Promise<ApiResult<ChatterState>>;
     endBreak(): Promise<ApiResult<ChatterState>>;
     takeOver(): Promise<ApiResult<ChatterState>>;
     /** macOS: asks for Screen Recording (the system prompt) and opens System Settings → Privacy → Screen Recording. */

@@ -35,8 +35,9 @@ and answer are in `src/shared/api.ts` (the desktop app) and are mirrored by the 
 ## Roles
 
 - `head` — the Head Admin. Exactly one, made by the server (username `headadmin`), can never be deleted, switched off
-  or demoted. Everything an admin can do, plus admin accounts and Settings.
-- `admin` — makes chatter accounts, teams, sees Live, violations, shifts, screenshots, alerts.
+  or demoted. Everything an admin can do, plus admin accounts and all of Settings.
+- `admin` — makes chatter accounts, teams, sees Live, violations, shifts, screenshots, alerts; in Settings changes the
+  breaks.
 - `chatter` — clocks in and out and takes breaks. Monitored while clocked in.
 
 A chatter's token on an admin route answers 403 `forbidden`; an admin's token on a chatter route too.
@@ -74,8 +75,10 @@ Body `{ name }` (1–60 characters) → `{ me }`.
 The shift belongs to the device that clocked in (`X-ChatterOps-Device`).
 ### `POST /my/clock-out` → `ChatterState`  (409 `not_clocked_in`; an open break ends at the clock-out)
 ### `POST /my/break` → `ChatterState`
-409 `not_clocked_in`, `on_break`, `break_limit` (Settings → breaks per shift reached). The break lasts
-`settings.breakMinutes`; it ends by itself at `until`.
+Body `{ kind: 'long' | 'short' }`. How long each kind lasts and how many a shift has are in Settings;
+`shift.breakChoices` says what the shift has now and how many are left. A break ends by itself at `until`. It counts as
+taken once it starts (coming back early gives nothing back), and keeps its length when the settings change.
+400 another `kind`; 409 `not_clocked_in`, `on_break`, `break_limit` (none of that kind left, or switched off).
 ### `POST /my/break/end` → `ChatterState`  (409 `not_on_break`)
 ### `POST /my/take-over` → `ChatterState`
 The shift was started on another computer: this device takes it over (the other one gets 409 `other_device` from then on).
@@ -171,17 +174,21 @@ any chat software: a tool nobody listed still counts as chatting by default (`se
 Sorting an app from the list = a rule with its `label` as the pattern.
 
 ### Settings
-- `GET /settings` → `{ settings: Settings, storage: { shots: number, bytes: number, freeBytes: number | null }, canEdit }`
-- `PUT /settings` (Head Admin only) body: any fields of `Settings` → the same answer. Each field is checked
-  (ranges below); a refused one saves nothing and says why.
+- `GET /settings` → `SettingsBoard`: `{ settings: Settings, storage: { shots: number, bytes: number, freeBytes: number |
+  null }, canEdit, canEditBreaks }` (`canEdit` = everything, the Head Admin; `canEditBreaks` = the breaks, every admin).
+- `PUT /settings` body: any fields of `Settings` → the same answer. An admin changes only the breaks (the four settings
+  below; 403 `forbidden` with any other in the body), the Head Admin all of them. Each field is checked (ranges below); a
+  refused one saves nothing and says why.
 
 | Setting | Default | Range | What it does |
 |---|---|---|---|
 | inactiveMinutes | 30 | 10–240 | A violation after this long without chatting (break time doesn't count: a break pauses it). |
 | screenshots | false | | Screenshots are taken (off until the Head Admin switches them on). Off: none are taken or kept, and "take a screenshot now" is refused. A server from before this setting sends none, which the app reads as on. |
 | shotEveryMinutes | 5 | 1–60 | Screenshot interval while clocked in (while `screenshots` is on). |
-| breakMinutes | 15 | 5–60 | Length of a break. |
-| breaksPerShift | 0 | 0–10 | Breaks allowed per shift (0 = no limit). |
+| longBreakMinutes | 20 | 1–60 | How long a long break lasts. |
+| longBreaksPerShift | 1 | 0–10 | How many long breaks a shift has (0 = none). |
+| shortBreakMinutes | 5 | 1–60 | How long a short break lasts. |
+| shortBreaksPerShift | 2 | 0–10 | How many short breaks a shift has (0 = none). |
 | idleSeconds | 180 | 60–900 | Keyboard or mouse use within this counts as active. |
 | unlistedCounts | `chatting` | `chatting` / `other` | How an app or site on no list counts (`other` = only listed chat apps count). |
 | requireScreenChange | true | | Chatting also needs the window in front to change (catches mouse jigglers on a still page). |
@@ -191,6 +198,12 @@ Sorting an app from the list = a rule with its `label` as the pattern.
 | keepShotsDays | 7 | 1–90 | Screenshots are deleted after this many days… |
 | keepEvidenceDays | 30 | 7–365 | …except those in a violation, kept this long. |
 | maxShotsMb | 1000 | 100–50000 | Oldest screenshots (not evidence) go first past this total. |
+
+**ChatterOps before 1.1.0** knows one kind of break, and a Mac doesn't update by itself, so the server keeps those copies
+working (none of this is in `src/shared/api.ts`): `POST /my/break` without a `kind` gives the long break while one is
+left, then a short one; the settings also carry `breakMinutes` (the length of the one a chatter gets next) and
+`breaksPerShift` (both kinds together), and a chatter's shift `breaksLeft` (both kinds together). `PUT /settings` refuses
+`breakMinutes` and `breaksPerShift` in words.
 
 ## How "chatting" is decided (server side)
 
@@ -243,7 +256,7 @@ all (the app closed, no internet, the computer asleep) is `offline`; break time 
 **Violation**: `inactiveMinutes` of a shift (break time not counted) with no chatting sample. It starts at the latest of
 the clock-in, the last chatting sample and the end of the last violation. A break pauses the count and it carries on
 after the break (a break never starts it again), so a violation may hold a break: its `break` minutes in the breakdown,
-and the summary says so ("Not chatting for 30 minutes, not counting a 15-minute break: …"). The server checks every 30 s
+and the summary says so ("Not chatting for 30 minutes, not counting a 20-minute break: …"). The server checks every 30 s
 and allows 2 minutes for samples on their way, so a violation is made about 2 minutes after the 30 are up. The next one
 needs another full `inactiveMinutes`. Each violation marks the screenshots taken in it as evidence. Samples that arrive
 later (kept while the app was offline) and fall inside an open violation say again what was in front (its breakdown,

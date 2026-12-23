@@ -23,7 +23,7 @@ import {
   groupShots,
   segmentBackground,
 } from '../../components';
-import { clock, count, duration, firstName, minutesText, percent, weekdayDay } from '../../lib/format';
+import { breakName, clock, count, duration, firstName, minutesText, percent, weekdayDay } from '../../lib/format';
 import { useApi } from '../../lib/hooks';
 import { useStore } from '../../lib/store';
 import { paramId, RefreshProblem, TeamTag, useDirectory, useShotViewer } from './parts';
@@ -232,9 +232,9 @@ function StateTotals({ segments }: { segments: ShiftDetail['segments'] }) {
 
 const ENDED: Record<NonNullable<BreakView['endedBy']>, (name: string) => string> = {
   chatter: (name) => `${name} came back`,
-  auto: () => 'Ended by itself',
-  'clock-out': () => 'Ended at the clock-out',
-  admin: () => 'Ended by an admin',
+  auto: () => 'ended by itself',
+  'clock-out': () => 'ended at the clock-out',
+  admin: () => 'ended by an admin',
 };
 
 function BreakRow({ b, name }: { b: BreakView; name: string }) {
@@ -248,7 +248,9 @@ function BreakRow({ b, name }: { b: BreakView; name: string }) {
         <p className="text-[13px] font-medium text-text tabular-nums">
           {clock(b.start)} → {running ? `until ${clock(b.plannedEnd)}` : clock(b.end!)}
         </p>
-        <p className="mt-0.5 text-xs text-text-2">{running ? 'On this break now' : b.endedBy ? ENDED[b.endedBy](name) : 'Ended'}</p>
+        <p className="mt-0.5 text-xs text-text-2">
+          {breakName(b.start, b.plannedEnd)} · {running ? 'on it now' : b.endedBy ? ENDED[b.endedBy](name) : 'ended'}
+        </p>
       </div>
       <span className="text-[13px] font-medium text-text tabular-nums">{minutesText(b.minutes)}</span>
     </li>

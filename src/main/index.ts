@@ -299,7 +299,7 @@ async function start(): Promise<void> {
     downloadUpdate: () => void updates.download(),
     clockIn: () => void fromTray(() => monitor.clockIn()),
     clockOut: () => void clockOutFromTray(),
-    startBreak: () => void fromTray(() => monitor.startBreak()),
+    startBreak: (kind) => void fromTray(() => monitor.startBreak(kind)),
     endBreak: () => void fromTray(() => monitor.endBreak()),
     quit: () => app.quit(),
   });

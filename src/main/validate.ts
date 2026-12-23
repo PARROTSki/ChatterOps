@@ -2,6 +2,7 @@
   Checks for everything the window sends the main process (src/main/ipc.ts). The window is our own page, but it shows
   data from the website, so nothing it sends is trusted blindly. Plain functions, no Electron: unit-tested.
 */
+import type { BreakKind } from '../shared/api';
 import type { HttpMethod, Prefs } from '../shared/bridge';
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -112,6 +113,10 @@ export function checkPrefsPatch(patch: unknown): Checked<Partial<Prefs>> {
     }
   }
   return { ok: true, value: out };
+}
+
+export function checkBreakKind(value: unknown): Checked<BreakKind> {
+  return value === 'long' || value === 'short' ? { ok: true, value } : fail('Pick which break to take.');
 }
 
 export function checkAlertId(value: unknown): Checked<number> {

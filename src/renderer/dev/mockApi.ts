@@ -50,9 +50,9 @@ function notFound(words = 'That isn’t there any more.'): never {
 
 /**
  * Who may call a route: anyone (ping, login); the routes that work while the account must still choose its password;
- * any signed-in account; chatters; admins (and the Head Admin); the Head Admin only.
+ * any signed-in account; chatters; admins (and the Head Admin).
  */
-type Access = 'public' | 'account' | 'signed-in' | 'chatter' | 'admin' | 'head';
+type Access = 'public' | 'account' | 'signed-in' | 'chatter' | 'admin';
 
 interface Call {
   me: MockUser;
@@ -133,8 +133,10 @@ const SETTING_RULES: Record<keyof Settings, { label: string; range?: [number, nu
   inactiveMinutes: { label: 'Not chatting before a violation', range: [10, 240], unit: 'minutes', kind: 'number' },
   screenshots: { label: 'Take screenshots', kind: 'boolean' },
   shotEveryMinutes: { label: 'Screenshot every', range: [1, 60], unit: 'minutes', kind: 'number' },
-  breakMinutes: { label: 'Break length', range: [5, 60], unit: 'minutes', kind: 'number' },
-  breaksPerShift: { label: 'Breaks per shift', range: [0, 10], kind: 'number' },
+  longBreakMinutes: { label: 'A long break lasts', range: [1, 60], unit: 'minutes', kind: 'number' },
+  longBreaksPerShift: { label: 'Long breaks per shift', range: [0, 10], kind: 'number' },
+  shortBreakMinutes: { label: 'A short break lasts', range: [1, 60], unit: 'minutes', kind: 'number' },
+  shortBreaksPerShift: { label: 'Short breaks per shift', range: [0, 10], kind: 'number' },
   idleSeconds: { label: 'Keyboard or mouse counts for', range: [60, 900], unit: 'seconds', kind: 'number' },
   unlistedCounts: { label: 'Apps and sites that aren’t sorted count as', kind: 'unlisted' },
   requireScreenChange: { label: 'The window must change', kind: 'boolean' },
@@ -176,7 +178,7 @@ export class MockApi {
         : { ok: false, status: 404, error: 'The ChatterOps server doesn’t know that (error 404). Make sure the app is up to date.', code: 'not_found' };
     }
     try {
-      const signedIn = this.checkAccess(route.access, me, method, clean);
+      const signedIn = this.checkAccess(route.access, me);
       const match = route.pattern.exec(clean)!;
       const params: Record<string, string> = {};
       route.keys.forEach((key, i) => (params[key] = decodeURIComponent(match[i + 1])));
@@ -206,7 +208,7 @@ export class MockApi {
     return { ok: true, user };
   }
 
-  private checkAccess(access: Access, me: MockUser | null, method: HttpMethod, path: string): MockUser {
+  private checkAccess(access: Access, me: MockUser | null): MockUser {
     // Public routes (ping, login) never read who's asking.
     if (access === 'public') return me as MockUser;
     // An account switched off or deleted since it signed in is signed out (the app goes back to sign-in).
@@ -217,9 +219,6 @@ export class MockApi {
     }
     if (access === 'chatter' && live.role !== 'chatter') forbidden('Only chatters can do that.');
     if (access === 'admin' && live.role === 'chatter') forbidden('Only admins can see that.');
-    if (access === 'head' && live.role !== 'head') {
-      forbidden(method === 'PUT' && path === '/settings' ? 'Only the Head Admin can change the settings.' : 'Only the Head Admin can do that.');
-    }
     return live;
   }
 
@@ -296,15 +295,13 @@ export class MockApi {
       return ok(db.chatterState(me, now));
     });
 
-    this.on('POST', '/my/break', 'chatter', ({ me, now }) => {
+    this.on('POST', '/my/break', 'chatter', ({ me, body, now }) => {
       const shift = myOpenShift(me, 'Clock in first: breaks are part of a shift.');
       onThisDevice(shift);
       if (shift.breaks.some((b) => b.end === null)) conflict('on_break', 'You’re already on a break.');
-      const limit = db.settings.breaksPerShift;
-      if (limit && shift.breaks.length >= limit) {
-        conflict('break_limit', `You’ve taken all ${limit === 1 ? 'your break' : `${limit} breaks`} for this shift.`);
-      }
-      db.startBreak(shift, now);
+      const choice = db.breakChoices(shift).find((c) => c.kind === body.kind) ?? bad('Say which break: long or short.');
+      if (!choice.left) conflict('break_limit', `You’ve had all your ${choice.minutes}-minute breaks this shift.`);
+      db.startBreak(shift, choice.kind, now);
       return ok(db.chatterState(me, now));
     });
 
@@ -695,11 +692,15 @@ export class MockApi {
         freeBytes: 41_700_000_000,
       },
       canEdit: me.role === 'head',
+      canEditBreaks: true,
     });
 
     this.on('GET', '/settings', 'admin', ({ me }) => ok(settingsBoard(me)));
 
-    this.on('PUT', '/settings', 'head', ({ me, body }) => {
+    this.on('PUT', '/settings', 'admin', ({ me, body }) => {
+      if (me.role !== 'head' && Object.keys(body).some((key) => !/Breaks?(Minutes|PerShift)$/.test(key))) {
+        forbidden('Admins can change the breaks. Only the Head Admin can change the rest.');
+      }
       const changes: Partial<Settings> = {};
       for (const [key, value] of Object.entries(body)) {
         const rule = SETTING_RULES[key as keyof Settings];

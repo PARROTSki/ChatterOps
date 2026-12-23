@@ -5,6 +5,7 @@
 */
 import path from 'node:path';
 import { Menu, nativeImage, Tray } from 'electron';
+import type { BreakKind } from '../shared/api';
 import type { MonitorState, SessionInfo, UpdateState } from '../shared/bridge';
 import { clock, duration } from '../shared/time';
 
@@ -12,6 +13,13 @@ import { clock, duration } from '../shared/time';
 export interface TrayUpdateItem {
   label: string;
   action: 'install' | 'download';
+}
+
+/** The menu's item for a kind of break: "Take a break: 20 min (1 left)", greyed out when none are left. */
+export interface TrayBreakItem {
+  label: string;
+  kind: BreakKind;
+  enabled: boolean;
 }
 
 /** What a program update adds to the menu (nothing unless a version is ready or out). */
@@ -29,8 +37,8 @@ export interface TrayView {
   status: string;
   clockedIn: boolean;
   onBreak: boolean;
-  /** Take a break is allowed (false: no breaks left). */
-  canBreak: boolean;
+  /** The breaks the shift has (none while on one). */
+  breaks: TrayBreakItem[];
   /** A chatter can clock in here (false while the shift runs on another computer, or before the state is known). */
   canClockIn: boolean;
   /** "Restart to update" / "Download version X" (anyone signed in or not). */
@@ -45,7 +53,7 @@ export function trayView(
   now: number = Date.now(),
   update: UpdateState | null = null,
 ): TrayView {
-  const none = { clockedIn: false, onBreak: false, canBreak: false, canClockIn: false, update: trayUpdateItem(update) };
+  const none = { clockedIn: false, onBreak: false, breaks: [], canClockIn: false, update: trayUpdateItem(update) };
   const me = session.signedIn ? session.me : null;
   if (!me || me.mustChangePassword) return { kind: 'signed-out', status: me ? 'Choose your password first' : 'Not signed in', ...none };
   if (me.role !== 'chatter') {
@@ -65,7 +73,7 @@ export function trayView(
       status: `Clocked in · ${duration(Number.isFinite(minutes) ? minutes : shift.minutes)}`,
       ...none,
       clockedIn: true,
-      canBreak: shift.breaksLeft !== 0,
+      breaks: shift.breakChoices.map((c) => ({ kind: c.kind, label: `Take a break: ${c.minutes} min (${c.left || 'none'} left)`, enabled: c.left > 0 })),
     };
   }
   if (monitor.active) return { kind: 'chatter', status: 'Clocked in', ...none, clockedIn: true };
@@ -79,7 +87,7 @@ export interface TrayActions {
   downloadUpdate(): void;
   clockIn(): void;
   clockOut(): void;
-  startBreak(): void;
+  startBreak(kind: BreakKind): void;
   endBreak(): void;
   quit(): void;
 }
@@ -132,9 +140,7 @@ export class AppTray {
     }
     if (view.kind === 'chatter') {
       if (view.onBreak) items.push({ label: 'End break', click: () => a.endBreak() });
-      if (view.clockedIn && !view.onBreak) {
-        items.push({ label: view.canBreak ? 'Take a break' : 'Take a break (none left)', enabled: view.canBreak, click: () => a.startBreak() });
-      }
+      for (const b of view.breaks) items.push({ label: b.label, enabled: b.enabled, click: () => a.startBreak(b.kind) });
       if (view.clockedIn) items.push({ label: 'Clock out', click: () => a.clockOut() });
       else if (view.canClockIn) items.push({ label: 'Clock in', click: () => a.clockIn() });
     }

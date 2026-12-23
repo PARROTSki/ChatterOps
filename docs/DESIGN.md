@@ -12,10 +12,11 @@ The owner is not a developer. Every word on screen is plain, short and friendly.
 
 | | Chatter | Admin | Head Admin |
 |---|---|---|---|
-| Clock in / out, 15-minute breaks | ✓ | | |
+| Clock in / out, breaks (a long one and short ones) | ✓ | | |
 | Live screens, violations, shifts & breaks, alerts | | ✓ | ✓ |
 | Chatter accounts, teams, sorting apps & sites | | ✓ | ✓ |
-| Admin accounts, Settings | | | ✓ |
+| The breaks (Settings) | | ✓ | ✓ |
+| Admin accounts, the rest of Settings | | | ✓ |
 
 The Head Admin is one account (`headadmin`) made by the website itself; it can never be deleted, switched off or demoted.
 
@@ -42,7 +43,8 @@ served by the main process with the token (cached in memory).
   Mac): monitoring keeps going. First time: a notification "ChatterOps is still running…".
 - Admins: a large window (1280 × 820, at least 1024 × 680). Closing it also hides to the tray, so alerts keep arriving.
 - Tray menu: the status line (chatters: "Clocked in · 2h 14m" / "On break until 3:15 PM" / "Not clocked in"; admins:
-  "3 unread alerts"), Open ChatterOps, Clock in / Clock out, Take a break / End break (chatters), Quit.
+  "3 unread alerts"), Open ChatterOps, Clock in / Clock out, a line for each kind of break ("Take a break: 20 min (1
+  left)", greyed out when none are left) or End break (chatters), Quit.
 - Quitting while clocked in asks: "You're still clocked in. Clock out before quitting?" — Clock out and quit / Quit
   anyway (monitoring stops; the website will count you as inactive) / Cancel.
 - One copy at a time (a second start shows the first window).
@@ -148,13 +150,14 @@ Header: the mark, their name, a menu (Account, Sign out).
   Today: worked time, breaks. A notice when the last shift was closed for them ("You were clocked out at 2:15 PM because
   ChatterOps couldn't reach your computer for an hour").
 - Clocked in: the shift timer big (02:14:33), a status pill ("Chatting" green / "Not chatting · 12 min" amber with a thin
-  progress bar toward 30), two buttons: "Take a 15-minute break" (secondary, coffee icon; disabled with why when no breaks
-  are left) and "Clock out" (danger outline, after "Clock out now?" confirm). Rows: Breaks (1 taken · 1 left / no limit),
-  Last screenshot (3:41 PM; only while screenshots are on). A warning card when `notChattingMinutes ≥ inactiveMinutes − 5` ("You haven't been chatting for
+  progress bar toward 30), a button for each kind of break the shift has ("20-minute break" with "1 left" under it, or
+  "None left" and disabled; secondary, coffee icon; a kind with none a shift has no button) and under them "Clock out"
+  (danger outline, after "Clock out now?" confirm). Rows: Last screenshot (3:41 PM; only while screenshots are on),
+  Chatting this shift. A warning card when `notChattingMinutes ≥ inactiveMinutes − 5` ("You haven't been chatting for
   26 minutes. At 30, the admins are notified."). In small text: "Chatting counts in any chat app or site, while you're
   typing or clicking and the chat is moving."
-- On a break: a big countdown ring (sky blue) "12:45 left", "Enjoy your break", "I'm back" button. At 0 it switches back by
-  itself.
+- On a break: a big countdown ring (sky blue) "12:45 left", "Enjoy your break", "Back at 4:40 PM · 5-minute break 2 of 2"
+  (only its name when a shift has one of them), "I'm back" button. At 0 it switches back by itself.
 - Footer line: an eye icon "Monitoring on · next screenshot in 2 min" (screenshots off: "Monitoring on"; or "Offline: your activity is saved and sent when
   you're back online", or a problem in words).
 - macOS without Screen Recording: a setup card instead of the clock button (Allow screen recording → steps → Quit &
@@ -171,13 +174,15 @@ Top of each page: title, a one-line subtitle, actions on the right, the alerts b
   the latest screenshot 16:9 (several displays: the main one, with "+1 screen"; none yet: a placeholder "Waiting for the
   first screenshot"), the status pill over its top-left corner, "4 min ago" over its bottom-right; under it the avatar,
   name, team dot; the app and title in front (truncated); a thin bar "Not chatting 12 of 30 min" (amber past half, red
-  past 25); chips: shift time, breaks (count), violations this shift. Card menu: Open shift, Take a screenshot now,
+  past 25), or on a break "20-minute break: nothing is captured"; chips: shift time, breaks (count), violations this
+  shift. Card menu: Open shift, Take a screenshot now,
   Clock out (confirm). Clicking the picture opens the Lightbox on this shift's screenshots. Screenshots off: no picture
   and no Take a screenshot now; the status pill sits in a strip at the top of the card, and the page's subtitle says
   "Screenshots are off (Settings)". Below the grid: "Not clocked
   in" (compact rows: avatar, name, team, last clock-out). Refreshes every 10 s.
 - **Shift** (page or wide drawer, from Live, Shifts or a violation): name, team, clock-in → out, worked, breaks, chatting
-  %, violations; the timeline bar of the whole shift with a legend; Breaks (each: start → end, minutes, how it ended);
+  %, violations; the timeline bar of the whole shift with a legend; Breaks (each: start → end, minutes, which kind by its
+  length and how it ended: "20-minute break · ended by itself");
   Violations (cards); Screenshots grid by time (newest first), each opening the Lightbox.
 - **Violations**: tabs Open (count) / Confirmed / Dismissed / All; filters team and chatter; cards: a red icon, "Not
   chatting for 30 min", the chatter and team, the time range, the summary, a stacked bar by state, the top apps, up to 4
@@ -202,11 +207,12 @@ Top of each page: title, a one-line subtitle, actions on the right, the alerts b
 - **Admins** (Head Admin): the Head Admin first (a crown, "Can't be removed"), then admins with the same actions as
   chatters; Add admin.
 - **Settings**: cards Monitoring (inactive after, keyboard/mouse counts for, the window must change, apps and sites
-  that aren't sorted count as: Chatting / Not chatting, with a link to Apps & sites), Breaks, Team coverage, Automatic
+  that aren't sorted count as: Chatting / Not chatting, with a link to Apps & sites), Breaks (how long a long one lasts and
+  how many a shift, the same for the short ones; 0 a shift = none), Team coverage, Automatic
   clock-out, Screenshots (Take screenshots on / off, the interval while on, keep days, evidence days, max MB with the space
   used and free; a server from before the switch: no switch shown), Chatter
   warnings; a sticky save
-  bar when something changed; for admins read-only with "Only the Head Admin can change these."
+  bar when something changed; an admin can change the breaks only, and a notice at the top says so.
 - **Account**: name, username, role; change password; theme (System / Light / Dark); start at login; notifications; the
   server address; the app's version; Sign out.
 

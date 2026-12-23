@@ -46,7 +46,7 @@ import {
 } from '../../components';
 import { act, call } from '../../lib/api';
 import { cleanTitle, isBrowser } from '../../lib/apps';
-import { clock, count, duration, firstName, minutesText, relativeDay } from '../../lib/format';
+import { breakName, clock, count, duration, firstName, minutesText, relativeDay } from '../../lib/format';
 import { useApi, useServerNow } from '../../lib/hooks';
 import { useStore } from '../../lib/store';
 import type { PageProps } from './routes';
@@ -229,6 +229,12 @@ export function Live(_: PageProps) {
   );
 }
 
+/** "20- or 5-minute breaks": the kinds a shift has. */
+function breaksHint(s: LiveBoard['settings']): string {
+  const lengths = [s.longBreaksPerShift && s.longBreakMinutes, s.shortBreaksPerShift && s.shortBreakMinutes].filter(Boolean);
+  return lengths.length ? `${lengths.join('- or ')}-minute breaks` : 'Breaks are switched off';
+}
+
 function Kpis({ chatters, onViolations, settings }: { chatters: LiveChatter[]; onViolations: () => void; settings: LiveBoard['settings'] }) {
   const working = chatters.filter((c) => c.shift);
   const chatting = working.filter((c) => c.status === 'chatting').length;
@@ -258,7 +264,7 @@ function Kpis({ chatters, onViolations, settings }: { chatters: LiveChatter[]; o
         icon={Clock3}
         tone={quiet ? 'warning' : 'neutral'}
       />
-      <Kpi label="On break" value={onBreak} hint={`${settings.breakMinutes}-minute breaks`} icon={Coffee} tone="info" />
+      <Kpi label="On break" value={onBreak} hint={breaksHint(settings)} icon={Coffee} tone="info" />
       <Kpi label="Violations today" value={violations} hint="Open the list" icon={ShieldAlert} tone={violations ? 'danger' : 'neutral'} onClick={onViolations} />
     </section>
   );
@@ -480,7 +486,7 @@ function ChatterCard({
 function InFront({ chatter }: { chatter: LiveChatter }) {
   const shift = chatter.shift!;
   if (shift.onBreak) {
-    return <Quiet icon={Coffee}>On a break: nothing is captured</Quiet>;
+    return <Quiet icon={Coffee}>{breakName(shift.onBreak.since, shift.onBreak.until)}: nothing is captured</Quiet>;
   }
   if (shift.status === 'offline') {
     return (

@@ -2,14 +2,16 @@
 
 A desktop program for Windows and Mac that keeps an OFM chatting team on track.
 
-- **Chatters** clock in and out and take 15-minute breaks.
+- **Chatters** clock in and out and take their breaks: one of **20 minutes** and two of **5 minutes** a shift, unless the
+  admins set them differently in Settings.
 - While a chatter is clocked in, ChatterOps checks that they're **actually chatting**. **Screenshots** of their screens
   (every 5 minutes) are **off** until the Head Admin switches them on in Settings.
 - **Admins** see live who's chatting (and their screens, when screenshots are on), their breaks and their violations,
   and are notified:
   - when a chatter hasn't been chatting for **30 minutes** (a violation), and
   - when a chatting team has had **nobody clocked in for 15 minutes**.
-- The **Head Admin** can do everything an admin can, and also makes admin accounts and changes the settings.
+- The **Head Admin** can do everything an admin can, and also makes admin accounts and changes the settings (the breaks
+  are the ones every admin can change).
 
 All the data lives on the ChatterOps server, whose address is built into the program: nobody ever types it.
 

@@ -11,7 +11,7 @@
 */
 import { randomBytes } from 'node:crypto';
 import { powerMonitor } from 'electron';
-import type { ActivityAnswer, ActivitySample, ChatterShift, ChatterState, ClosedBy, PublicSettings } from '../../shared/api';
+import type { ActivityAnswer, ActivitySample, BreakKind, ChatterShift, ChatterState, ClosedBy, PublicSettings } from '../../shared/api';
 import type { ApiResult, MonitorState } from '../../shared/bridge';
 import { shotsOn } from '../../shared/settings';
 import { clock } from '../../shared/time';
@@ -694,12 +694,12 @@ export class Monitor {
     return this.acting && Date.now() <= this.acting.until ? this.acting.kind : null;
   }
 
-  private async act(path: string, kind: ChatterAction): Promise<ApiResult<ChatterState>> {
+  private async act(path: string, kind: ChatterAction, body?: unknown): Promise<ApiResult<ChatterState>> {
     const owner = this.owner;
     if (!owner) return NOT_A_CHATTER;
     this.acting = { kind, until: Infinity };
     try {
-      const r = await this.d.api.request<ChatterState>('POST', path);
+      const r = await this.d.api.request<ChatterState>('POST', path, body);
       if (this.owner !== owner) return r;
       if (r.ok) this.applyState(r.data, kind);
       // Already done another way (the tray, another window, an admin): the state as it is now.
@@ -722,8 +722,8 @@ export class Monitor {
     return this.act('/my/clock-out', 'clock-out');
   }
 
-  startBreak(): Promise<ApiResult<ChatterState>> {
-    return this.act('/my/break', 'break');
+  startBreak(kind: BreakKind): Promise<ApiResult<ChatterState>> {
+    return this.act('/my/break', 'break', { kind });
   }
 
   endBreak(): Promise<ApiResult<ChatterState>> {

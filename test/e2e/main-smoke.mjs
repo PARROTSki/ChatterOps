@@ -52,8 +52,10 @@ const API = '/api/chatterops';
 const SETTINGS = {
   inactiveMinutes: 30,
   shotEveryMinutes: 5,
-  breakMinutes: 15,
-  breaksPerShift: 2,
+  longBreakMinutes: 20,
+  longBreaksPerShift: 1,
+  shortBreakMinutes: 5,
+  shortBreaksPerShift: 2,
   idleSeconds: 180,
   unlistedCounts: 'chatting',
   requireScreenChange: true,
@@ -121,6 +123,7 @@ class Website {
         minutes: Math.floor((now - shift.clockIn) / 60_000),
         breaks: shift.breaks.map((b) => ({
           id: b.id,
+          kind: b.kind,
           start: new Date(b.start).toISOString(),
           end: b.end ? new Date(b.end).toISOString() : null,
           plannedEnd: new Date(b.plannedEnd).toISOString(),
@@ -128,7 +131,10 @@ class Website {
           minutes: Math.floor(((b.end ?? now) - b.start) / 60_000),
         })),
         onBreak: open ? { id: open.id, since: new Date(open.start).toISOString(), until: new Date(open.plannedEnd).toISOString() } : null,
-        breaksLeft: Math.max(0, SETTINGS.breaksPerShift - shift.breaks.length),
+        breakChoices: ['long', 'short'].map((kind) => {
+          const perShift = SETTINGS[`${kind}BreaksPerShift`];
+          return { kind, minutes: SETTINGS[`${kind}BreakMinutes`], perShift, left: perShift - shift.breaks.filter((b) => b.kind === kind).length };
+        }),
         status: open ? 'break' : 'chatting',
         statusAt: null,
         app: null,
@@ -239,7 +245,7 @@ class Website {
       }
       if (method === 'POST' && route === '/my/break') {
         if (open) return fail(409, 'You’re on a break already.', 'on_break');
-        shift.breaks.push({ id: this.ids.break++, start: now, end: null, plannedEnd: now + this.breakMs });
+        shift.breaks.push({ id: this.ids.break++, kind: json()?.kind, start: now, end: null, plannedEnd: now + this.breakMs });
         return [200, this.state(user, device, now)];
       }
       if (method === 'POST' && route === '/my/break/end') {
@@ -711,10 +717,14 @@ try {
   });
 
   await step('a break stops samples and screenshots; monitoring comes back by itself when it ends', async () => {
-    const r = await a.call(() => window.chatterops.monitor.startBreak());
+    const refused = await a.call(() => window.chatterops.monitor.startBreak('lunch'));
+    assert.deepEqual([refused.ok, refused.error], [false, 'Pick which break to take.']);
+    const r = await a.call(() => window.chatterops.monitor.startBreak('short'));
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.ok(r.data.shift.onBreak);
-    const pause = website.shifts.find((s) => s.id === shiftId).breaks.at(-1);
+    const { breaks } = website.shifts.find((s) => s.id === shiftId);
+    assert.deepEqual(breaks.map((b) => b.kind), ['short'], 'the kind asked for, and only that one');
+    const pause = breaks[0];
     const m = await a.call(() => window.chatterops.monitor.state());
     assert.equal(m.active, false);
     assert.equal(m.nextShotAt, null);

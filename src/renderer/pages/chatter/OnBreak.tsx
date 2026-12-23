@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ChatterState } from '../../../shared/api';
 import { Button } from '../../components';
 import { bridge } from '../../lib/bridge';
-import { clock, countdown } from '../../lib/format';
+import { breakName, clock, countdown } from '../../lib/format';
 import { useServerNow } from '../../lib/hooks';
 import { appStore } from '../../lib/store';
 import { endBreak } from './actions';
@@ -14,8 +14,10 @@ export function OnBreak({ state }: { state: ChatterState }) {
   const onBreak = shift.onBreak!;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const number = shift.breaks.length;
-  const limit = state.settings.breaksPerShift;
+  // "5-minute break 1 of 2" (just its name when a shift has one of them).
+  const kind = shift.breaks.find((b) => b.id === onBreak.id)?.kind;
+  const number = shift.breaks.filter((b) => b.kind === kind).length;
+  const perShift = shift.breakChoices.find((c) => c.kind === kind)?.perShift ?? 0;
 
   const back = async () => {
     setBusy(true);
@@ -33,8 +35,8 @@ export function OnBreak({ state }: { state: ChatterState }) {
           Enjoy your break
         </h1>
         <p className="mt-1.5 text-[13px] text-text-2">
-          Back at {clock(onBreak.until)}
-          {limit ? ` · Break ${number} of ${limit}` : ''}
+          Back at {clock(onBreak.until)} · {breakName(onBreak.since, onBreak.until)}
+          {perShift > 1 && number <= perShift ? ` ${number} of ${perShift}` : ''}
         </p>
       </div>
       <Button variant="primary" size="lg" onClick={back} loading={busy} className="min-w-44">

@@ -10,6 +10,9 @@ export type Role = 'head' | 'admin' | 'chatter';
 export type ActivityState = 'chatting' | 'other' | 'idle' | 'static' | 'locked' | 'offline' | 'break';
 export type LiveStatus = ActivityState | 'out';
 
+/** A break is a long one or a short one: how long each lasts, and how many a shift has, are in the settings. */
+export type BreakKind = 'long' | 'short';
+
 export interface Me {
   id: number;
   username: string;
@@ -27,9 +30,11 @@ export interface PublicSettings {
   /** Screenshots are taken (every shotEveryMinutes, and when an admin asks); off = none are taken. A server from before sends none: on. */
   screenshots: boolean;
   shotEveryMinutes: number;
-  breakMinutes: number;
-  /** 0 = no limit. */
-  breaksPerShift: number;
+  longBreakMinutes: number;
+  /** 0 = none. */
+  longBreaksPerShift: number;
+  shortBreakMinutes: number;
+  shortBreaksPerShift: number;
   idleSeconds: number;
   /** How an app or site on no list counts (docs/API.md: How "chatting" is decided). */
   unlistedCounts: 'chatting' | 'other';
@@ -41,13 +46,15 @@ export interface PublicSettings {
   sendEverySeconds: number;
 }
 
-/** Everything the Head Admin can change (Settings). */
+/** Everything the Head Admin can change (Settings); every admin can change the breaks. */
 export interface Settings {
   inactiveMinutes: number;
   screenshots: boolean;
   shotEveryMinutes: number;
-  breakMinutes: number;
-  breaksPerShift: number;
+  longBreakMinutes: number;
+  longBreaksPerShift: number;
+  shortBreakMinutes: number;
+  shortBreaksPerShift: number;
   idleSeconds: number;
   unlistedCounts: 'chatting' | 'other';
   requireScreenChange: boolean;
@@ -62,7 +69,10 @@ export interface Settings {
 export interface SettingsBoard {
   settings: Settings;
   storage: { shots: number; bytes: number; freeBytes: number | null };
+  /** All of them (the Head Admin). */
   canEdit: boolean;
+  /** The breaks (every admin). */
+  canEditBreaks: boolean;
 }
 
 export interface LoginAnswer {
@@ -98,12 +108,22 @@ export interface ActivitySample {
 
 export interface BreakView {
   id: number;
+  kind: BreakKind;
   start: string;
   /** null while the break is on. */
   end: string | null;
   plannedEnd: string;
   endedBy: 'chatter' | 'auto' | 'clock-out' | 'admin' | null;
   minutes: number;
+}
+
+/** A kind of break a shift has. */
+export interface BreakChoice {
+  kind: BreakKind;
+  minutes: number;
+  perShift: number;
+  /** Still to take this shift. */
+  left: number;
 }
 
 export interface ChatterShift {
@@ -113,8 +133,8 @@ export interface ChatterShift {
   minutes: number;
   breaks: BreakView[];
   onBreak: null | { id: number; since: string; until: string };
-  /** Breaks still allowed this shift; null = no limit. */
-  breaksLeft: number | null;
+  /** The breaks this shift has, the long one first (a kind with none a shift isn't in it). */
+  breakChoices: BreakChoice[];
   status: ActivityState;
   statusAt: string | null;
   app: string | null;
